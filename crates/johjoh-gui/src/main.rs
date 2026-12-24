@@ -65,9 +65,11 @@ mod tests {
     use std::path::PathBuf;
 
     use gpui::Bounds;
+    use johjoh_core::{FieldScaleChoice, FieldScales, Game};
+    use johjoh_profiles::Port;
     use silvestris::test_support::scenario::Scenario;
 
-    use crate::app::{Johjoh, Page};
+    use crate::app::{verified_row, Johjoh, Page};
     use crate::artwork::layout;
 
     fn open() -> Scenario {
@@ -371,30 +373,70 @@ mod tests {
     #[test]
     fn an_empty_selection_has_no_dead_scale_control_and_keeps_the_default() {
         let mut scenario = open();
-        let availability = read(&mut scenario, |s| s.scale_availability());
-        assert!(!availability.enabled);
-        assert_eq!(
-            availability.presentation,
-            crate::app::ScalePresentation::NoGames
-        );
+        assert!(read(&mut scenario, |s| s.scale_bars()).is_empty());
         assert!(scenario.try_bounds("scale-row").is_some());
-        assert!(
-            scenario.try_bounds("field-scale").is_none(),
-            "no apparently broken selector"
-        );
+        for selector in ["field-scale-kohjoh", "field-scale-sinjoh"] {
+            assert!(
+                scenario.try_bounds(selector).is_none(),
+                "no apparently broken selector"
+            );
+        }
         scenario.update(|window, cx| {
             window
                 .root::<Johjoh>()
                 .flatten()
                 .expect("root view")
                 .update(cx, |this, cx| {
-                    this.set_field_scale(johjoh_core::FieldScaleChoice::SharpWide, cx);
+                    for port in Port::ALL {
+                        this.set_field_scale(port, FieldScaleChoice::SharpWide, cx);
+                    }
                 });
         });
         assert_eq!(
-            read(&mut scenario, |s| s.field_scale),
-            johjoh_core::FieldScaleChoice::Original125
+            read(&mut scenario, |s| s.field_scales),
+            FieldScales::default()
         );
+    }
+
+    fn load_games(scenario: &mut Scenario, games: &[Game]) {
+        scenario.update(|window, cx| {
+            let root = window.root::<Johjoh>().flatten().expect("root view");
+            root.update(cx, |this, cx| {
+                this.roms = (1..)
+                    .zip(games)
+                    .map(|(id, game)| verified_row(id, *game))
+                    .collect();
+                cx.notify();
+            });
+        });
+        scenario.draw();
+    }
+
+    #[test]
+    fn two_ports_get_two_aligned_bars_that_choose_separately() {
+        let mut scenario = open();
+        load_games(&mut scenario, &[Game::Platinum]);
+        assert!(scenario.try_bounds("field-scale-sinjoh").is_some());
+        assert!(scenario.try_bounds("field-scale-kohjoh").is_none());
+
+        load_games(&mut scenario, &Game::ALL);
+        let row = box_of(&mut scenario, "scale-row");
+        let kohjoh = box_of(&mut scenario, "field-scale-kohjoh");
+        let sinjoh = box_of(&mut scenario, "field-scale-sinjoh");
+        assert!(near(row.3, layout::SCALE_H), "two bars fit the same row");
+        assert!(near(kohjoh.0, sinjoh.0), "the bars line up");
+        assert!(kohjoh.1 >= row.1 && sinjoh.1 + sinjoh.3 <= row.1 + row.3);
+        assert!(near(sinjoh.1 - (kohjoh.1 + kohjoh.3), layout::SCALE_GAP));
+
+        scenario.update(|window, cx| {
+            let root = window.root::<Johjoh>().flatten().expect("root view");
+            root.update(cx, |this, cx| {
+                this.set_field_scale(Port::Sinjoh, FieldScaleChoice::SharpLarge, cx);
+            });
+        });
+        let scales = read(&mut scenario, |s| s.field_scales);
+        assert_eq!(scales.kohjoh, FieldScaleChoice::Original125);
+        assert_eq!(scales.sinjoh, FieldScaleChoice::SharpLarge);
     }
 
     #[test]
@@ -407,20 +449,20 @@ mod tests {
                 .expect("root view")
                 .update(cx, |this, cx| {
                     this.add_roms(vec![PathBuf::from("heartgold.nds")], cx);
-                    this.field_scale = johjoh_core::FieldScaleChoice::SharpLarge;
+                    this.field_scales.sinjoh = FieldScaleChoice::SharpLarge;
                     this.set_destination(PathBuf::from(r"E:\long\destination\johjoh-test"), cx);
                 });
         });
         let (count, scale, path, log) = read(&mut scenario, |s| {
             (
                 s.roms.len(),
-                s.field_scale,
+                s.field_scales.get(Port::Sinjoh),
                 s.destination.clone(),
                 s.log.iter().cloned().collect::<Vec<_>>(),
             )
         });
         assert_eq!(count, 1);
-        assert_eq!(scale, johjoh_core::FieldScaleChoice::SharpLarge);
+        assert_eq!(scale, FieldScaleChoice::SharpLarge);
         assert_eq!(
             path.as_deref(),
             Some(std::path::Path::new(r"E:\long\destination\johjoh-test"))
@@ -578,10 +620,10 @@ mod tests {
             !app.contains("self.page = Page::Install"),
             "no silent page assignment"
         );
-        assert!(
-            install.contains("ScalePresentation::SinjohOnly"),
-            "static Sinjoh statement"
-        );
+        for source in [app, install] {
+            assert!(!source.contains("Platinum uses its standard display."));
+            assert!(!source.contains("Applies to HeartGold and SoulSilver only."));
+        }
         assert!(!app.contains("Sinjoh scaling isn't available yet."));
         assert!(!install.contains("Sinjoh scaling isn't available yet."));
     }

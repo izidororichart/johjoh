@@ -49,6 +49,8 @@ pub mod layout {
     pub const DEVICE_ROW_H: f32 = 210.;
     /// Compact scaling region and graphite status strip.
     pub const SCALE_H: f32 = 52.;
+    /// Between two display-scale bars.
+    pub const SCALE_GAP: f32 = 8.;
     pub const STATUS_H: f32 = 56.;
     /// Body inset.
     pub const INSET: f32 = 18.;

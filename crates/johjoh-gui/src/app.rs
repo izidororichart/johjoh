@@ -11,7 +11,9 @@ use gpui::{
 };
 use johjoh_core::build::BuildReport;
 use johjoh_core::inspect::Inspection;
-use johjoh_core::{BuildRequest, Cancel, ErrorKind, Event, FieldScaleChoice, Game, Stage};
+use johjoh_core::{
+    BuildRequest, Cancel, ErrorKind, Event, FieldScaleChoice, FieldScales, Game, Stage,
+};
 use silvestris::command::CommandRegistry;
 use silvestris::controls::{Alert, AlertButton, AlertRole};
 use silvestris::convert::hsla;
@@ -75,25 +77,18 @@ pub struct Johjoh {
     pub composites: CartridgeComposite,
     /// The SD SVG composited with the current destination name.
     pub sd_image: Arc<Image>,
-    /// The one ordinary user option; captured when Install is pressed.
-    pub field_scale: FieldScaleChoice,
+    /// One display scale for each port; captured when Install is pressed.
+    pub field_scales: FieldScales,
 }
 
-/// How the one display option is presented. Only Kohjoh games get a real
-/// selector; Sinjoh alone gets a readable sentence instead of a dead control.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ScalePresentation {
-    NoGames,
-    Kohjoh,
-    Mixed,
-    SinjohOnly,
-}
-
-pub struct ScaleAvailability {
+/// One display-scale bar. HeartGold and SoulSilver read the same settings file,
+/// so they share a bar; Platinum has its own.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ScaleBar {
+    pub port: Port,
+    /// The caption to the left of the bar.
+    pub caption: &'static str,
     pub enabled: bool,
-    pub presentation: ScalePresentation,
-    /// Only the mixed case has one short secondary line.
-    pub note: Option<&'static str>,
 }
 
 impl Johjoh {
@@ -115,7 +110,7 @@ impl Johjoh {
                 ImageFormat::Svg,
                 composite::sd_card_svg("Choose SD Card…").expect("authored SD hook"),
             )),
-            field_scale: FieldScaleChoice::Original125,
+            field_scales: FieldScales::default(),
         }
     }
 
@@ -175,17 +170,27 @@ impl Johjoh {
         self.running.is_some()
     }
 
-    /// Derive availability from verified inspection/port data, never from a
-    /// filename. One selector governs both HG and SS; Sinjoh has no scaling.
-    pub fn scale_availability(&self) -> ScaleAvailability {
-        scale_availability_for(self.verified().map(|(_, i)| i.game), self.busy())
+    /// The display-scale bars for the verified games, derived from port data and
+    /// never from a filename. No games, no bars.
+    pub fn scale_bars(&self) -> Vec<ScaleBar> {
+        let games: Vec<Game> = self.verified().map(|(_, info)| info.game).collect();
+        scale_bars_for(&games, self.busy())
     }
 
-    pub fn set_field_scale(&mut self, choice: FieldScaleChoice, cx: &mut Context<Self>) {
-        if !self.scale_availability().enabled || self.field_scale == choice {
+    pub fn set_field_scale(
+        &mut self,
+        port: Port,
+        choice: FieldScaleChoice,
+        cx: &mut Context<Self>,
+    ) {
+        let available = self
+            .scale_bars()
+            .iter()
+            .any(|bar| bar.port == port && bar.enabled);
+        if !available || self.field_scales.get(port) == choice {
             return;
         }
-        self.field_scale = choice;
+        self.field_scales.set(port, choice);
         self.outcome = None;
         cx.notify();
     }
@@ -520,7 +525,7 @@ impl Johjoh {
             overwrite_generated: overwrite,
             title_image: None,
             dry_run: false,
-            field_scale: self.field_scale,
+            field_scales: self.field_scales,
         };
         let cancel = worker::run(
             cx,
@@ -774,35 +779,32 @@ pub fn order_rows(rows: &[RomRow]) -> Vec<&RomRow> {
     ordered
 }
 
-/// Pure availability rule behind the one segmented control. The caller feeds
-/// it `Inspection.game`/`GameProfile.port`, never a filename.
-pub fn scale_availability_for(games: impl Iterator<Item = Game>, busy: bool) -> ScaleAvailability {
-    let mut kohjoh = false;
-    let mut sinjoh = false;
-    for game in games {
-        match game.profile().port {
-            Port::Kohjoh => kohjoh = true,
-            Port::Sinjoh => sinjoh = true,
-        }
-    }
-    let (enabled, presentation, note) = match (kohjoh, sinjoh) {
-        (true, true) => (
-            true,
-            ScalePresentation::Mixed,
-            Some("Applies to HeartGold and SoulSilver only."),
-        ),
-        (true, false) => (true, ScalePresentation::Kohjoh, None),
-        (false, true) => (false, ScalePresentation::SinjohOnly, None),
-        (false, false) => (false, ScalePresentation::NoGames, None),
+/// Pure rule behind the display-scale bars: one for each port being installed.
+/// A lone bar needs no game name; two bars each say which games they are for.
+pub fn scale_bars_for(games: &[Game], busy: bool) -> Vec<ScaleBar> {
+    let bar = |port, caption| ScaleBar {
+        port,
+        caption,
+        enabled: !busy,
     };
-    ScaleAvailability {
-        enabled: enabled && !busy,
-        presentation,
-        note,
+    let kohjoh = match (
+        games.contains(&Game::HeartGold),
+        games.contains(&Game::SoulSilver),
+    ) {
+        (true, true) => Some("HeartGold & SoulSilver:"),
+        (true, false) => Some("HeartGold:"),
+        (false, true) => Some("SoulSilver:"),
+        (false, false) => None,
+    };
+    match (kohjoh, games.contains(&Game::Platinum)) {
+        (Some(caption), true) => vec![bar(Port::Kohjoh, caption), bar(Port::Sinjoh, "Platinum:")],
+        (Some(_), false) => vec![bar(Port::Kohjoh, "Display:")],
+        (None, true) => vec![bar(Port::Sinjoh, "Display:")],
+        (None, false) => Vec::new(),
     }
 }
 
-/// The one sentence to the right of the compact selector, owned here so
+/// The one sentence to the right of a compact selector, owned here so
 /// `render()` never duplicates string matching.
 pub fn scale_description(choice: FieldScaleChoice) -> &'static str {
     match choice {
@@ -869,46 +871,47 @@ fn advice(kind: ErrorKind) -> &'static str {
     }
 }
 
+/// A verified row without a real ROM, for tests.
+#[cfg(test)]
+pub fn verified_row(id: u64, game: Game) -> RomRow {
+    let info = Inspection {
+        game,
+        rom: "test.nds",
+        revision: 0,
+        sha1: String::new(),
+        size: 0,
+        header_title: String::new(),
+        game_code: None,
+        maker_code: String::new(),
+        banner_version: None,
+        titles: Vec::new(),
+        banner_error: None,
+        pak_files: 0,
+        pak_overlays: 0,
+        pak_bytes: 0,
+        pak_build_id: "test",
+        title_archive_members: None,
+        publisher: "test",
+        icon: None,
+    };
+    RomRow {
+        id,
+        path: PathBuf::from(format!("{id}.nds")),
+        state: RomState::Verified(Box::new(info)),
+        cancel: Cancel::default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use johjoh_core::inspect::Inspection;
-
-    fn verified(id: u64, game: Game) -> RomRow {
-        let info = Inspection {
-            game,
-            rom: "test.nds",
-            revision: 0,
-            sha1: String::new(),
-            size: 0,
-            header_title: String::new(),
-            game_code: None,
-            maker_code: String::new(),
-            banner_version: None,
-            titles: Vec::new(),
-            banner_error: None,
-            pak_files: 0,
-            pak_overlays: 0,
-            pak_bytes: 0,
-            pak_build_id: "test",
-            title_archive_members: None,
-            publisher: "test",
-            icon: None,
-        };
-        RomRow {
-            id,
-            path: PathBuf::from(format!("{id}.nds")),
-            state: RomState::Verified(Box::new(info)),
-            cancel: Cancel::default(),
-        }
-    }
 
     #[test]
     fn the_rack_uses_stable_game_order_not_completion_order() {
         let rows = [
-            verified(1, Game::Platinum),
-            verified(2, Game::SoulSilver),
-            verified(3, Game::HeartGold),
+            verified_row(1, Game::Platinum),
+            verified_row(2, Game::SoulSilver),
+            verified_row(3, Game::HeartGold),
         ];
         let order: Vec<Game> = order_rows(&rows)
             .iter()
@@ -921,39 +924,40 @@ mod tests {
     }
 
     #[test]
-    fn scaling_availability_follows_the_port_not_the_filename() {
-        let none = scale_availability_for(std::iter::empty(), false);
-        assert!(!none.enabled);
-        assert_eq!(none.presentation, ScalePresentation::NoGames);
-        assert_eq!(none.note, None);
-
-        let platinum = scale_availability_for(std::iter::once(Game::Platinum), false);
-        assert!(!platinum.enabled);
-        assert_eq!(platinum.presentation, ScalePresentation::SinjohOnly);
-        assert_eq!(platinum.note, None);
-        let obsolete = ["Sinjoh scaling ", "isn't available yet."].concat();
-        assert!(!platinum.note.is_some_and(|n| n.contains(&obsolete)));
-
+    fn each_installed_port_gets_one_scale_bar() {
+        let bars = |games: &[Game]| -> Vec<(Port, &'static str)> {
+            let bars = scale_bars_for(games, false);
+            assert!(bars.iter().all(|bar| bar.enabled));
+            bars.into_iter()
+                .map(|bar| (bar.port, bar.caption))
+                .collect()
+        };
+        assert_eq!(bars(&[]), []);
         for game in [Game::HeartGold, Game::SoulSilver] {
-            let kohjoh = scale_availability_for(std::iter::once(game), false);
-            assert!(kohjoh.enabled);
-            assert_eq!(kohjoh.presentation, ScalePresentation::Kohjoh);
-            assert_eq!(kohjoh.note, None, "HG/SS need no redundant second line");
+            assert_eq!(bars(&[game]), [(Port::Kohjoh, "Display:")]);
         }
-        let both = scale_availability_for([Game::HeartGold, Game::SoulSilver].into_iter(), false);
-        assert_eq!(both.presentation, ScalePresentation::Kohjoh);
-        let mixed = scale_availability_for([Game::HeartGold, Game::Platinum].into_iter(), false);
-        assert!(mixed.enabled);
-        assert_eq!(mixed.presentation, ScalePresentation::Mixed);
         assert_eq!(
-            mixed.note,
-            Some("Applies to HeartGold and SoulSilver only.")
+            bars(&[Game::HeartGold, Game::SoulSilver]),
+            [(Port::Kohjoh, "Display:")],
+            "HeartGold and SoulSilver share one settings file"
         );
-        let all = scale_availability_for(Game::ALL.into_iter(), false);
-        assert_eq!(all.presentation, ScalePresentation::Mixed);
-        let busy = scale_availability_for(std::iter::once(Game::HeartGold), true);
-        assert!(!busy.enabled, "an active install must disable the control");
-        assert_eq!(busy.presentation, ScalePresentation::Kohjoh);
+        assert_eq!(bars(&[Game::Platinum]), [(Port::Sinjoh, "Display:")]);
+        assert_eq!(
+            bars(&[Game::SoulSilver, Game::Platinum]),
+            [(Port::Kohjoh, "SoulSilver:"), (Port::Sinjoh, "Platinum:")]
+        );
+        assert_eq!(
+            bars(&Game::ALL),
+            [
+                (Port::Kohjoh, "HeartGold & SoulSilver:"),
+                (Port::Sinjoh, "Platinum:")
+            ]
+        );
+        let busy = scale_bars_for(&Game::ALL, true);
+        assert!(
+            busy.iter().all(|bar| !bar.enabled),
+            "an active install must disable both bars"
+        );
 
         assert_eq!(
             scale_description(FieldScaleChoice::SharpWide),

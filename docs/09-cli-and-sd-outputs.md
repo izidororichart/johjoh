@@ -63,8 +63,10 @@ sd-root/
     kohjoh/data/
       heartgold.pak  heartgold.manifest.json
       soulsilver.pak soulsilver.manifest.json
+    kohjoh/config.txt         (merged: only field_scale is Johjoh's)
     sinjoh/data/
       platinum.pak   platinum.manifest.json
+    sinjoh/config.txt         (merged, like Kohjoh's)
   cias/
     kohjoh-gold.cia  kohjoh-silver.cia  sinjoh-platinum.cia
   johjoh-build.json
@@ -72,8 +74,11 @@ sd-root/
 
 Every build produces all five output kinds for each selected game (`.pak`,
 manifest, `.3dsx`, CIA and one shared build record). There are no data-only or
-CIA-only builds. The build record merges with earlier Johjoh records so other
-games already on the card survive.
+CIA-only builds. Each port being installed also gets its display scale set in
+`config.txt`. That file is the user's: every other line is kept, a file over
+the game's 4096-byte limit is refused, and an edit made during the install
+stops it. The CLI always writes the default, 1.25×. The build record merges
+with earlier Johjoh records so other games already on the card survive.
 
 ## Mounted SD workflow
 

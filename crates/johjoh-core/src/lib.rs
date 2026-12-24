@@ -7,7 +7,7 @@
 pub mod art;
 pub mod build;
 pub mod inspect;
-pub mod kohjoh_config;
+pub mod port_config;
 pub mod release;
 pub mod verify;
 
@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 pub use johjoh_profiles::{Game, GameProfile};
-pub use kohjoh_config::FieldScaleChoice;
+pub use port_config::{FieldScaleChoice, FieldScales};
 pub use release::App;
 
 /// Inputs to one install operation (docs/20).
@@ -32,9 +32,9 @@ pub struct BuildRequest {
     pub title_image: Option<PathBuf>,
     /// Show the plan and write nothing.
     pub dry_run: bool,
-    /// The one user choice, captured when Install is pressed. Managed in
-    /// `3ds/kohjoh/config.txt` only when a Kohjoh game is installed.
-    pub field_scale: FieldScaleChoice,
+    /// The display scale for each port, captured when Install is pressed.
+    /// Written to `config.txt` only for the ports being installed.
+    pub field_scales: FieldScales,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]

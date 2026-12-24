@@ -51,13 +51,24 @@ impl fmt::Display for Game {
 }
 
 /// Which port ships the edition. Decides NitroFS naming policy and paths.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Port {
     Kohjoh,
     Sinjoh,
 }
 
 impl Port {
+    pub const ALL: [Port; 2] = [Port::Kohjoh, Port::Sinjoh];
+
+    /// The port's own folder on the SD card, relative to the SD root.
+    pub fn sd_dir(self) -> &'static str {
+        match self {
+            Port::Kohjoh => "3ds/kohjoh",
+            Port::Sinjoh => "3ds/sinjoh",
+        }
+    }
+
     pub fn display(self) -> &'static str {
         match self {
             Port::Kohjoh => "Kohjoh",
@@ -262,6 +273,14 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), 3);
         assert_eq!(HEARTGOLD.title_id(), 0x0004_0000_0D71_0100);
+    }
+
+    #[test]
+    fn game_data_lives_in_the_ports_own_folder() {
+        for game in Game::ALL {
+            let profile = game.profile();
+            assert_eq!(profile.sd_data_dir, format!("{}/data", profile.port.sd_dir()));
+        }
     }
 
     #[test]

@@ -12,13 +12,14 @@ use gpui::{
     div, prelude::*, px, AnyElement, Context, ExternalPaths, MouseButton, SharedString, Window,
 };
 use johjoh_core::FieldScaleChoice;
+use johjoh_profiles::Port;
 use silvestris::controls::{
     tooltip, Button, ButtonStyle, ControlSize, Segment, SegmentMode, SegmentedControl,
 };
 use silvestris::convert::hsla;
 use silvestris::ActiveTheme;
 
-use crate::app::{self, Johjoh, Outcome, RomState, ScalePresentation, MAX_ROMS};
+use crate::app::{self, Johjoh, Outcome, RomState, ScaleBar, MAX_ROMS};
 use crate::artwork::{self, layout, CartState, ConnectorState};
 
 const SEG_SHARP: &str = "scale-sharp-wide";
@@ -104,6 +105,50 @@ fn remove_control(
         label,
     )
     .into_any_element()
+}
+
+/// The segmented control of one display-scale bar.
+fn scale_control(
+    bar: &ScaleBar,
+    choice: FieldScaleChoice,
+    cx: &mut Context<Johjoh>,
+) -> impl IntoElement {
+    let port = bar.port;
+    let (id, name) = match port {
+        Port::Kohjoh => (
+            "field-scale-kohjoh",
+            "HeartGold and SoulSilver overworld display scale",
+        ),
+        Port::Sinjoh => ("field-scale-sinjoh", "Platinum overworld display scale"),
+    };
+    let selected = match choice {
+        FieldScaleChoice::SharpWide => SEG_SHARP,
+        FieldScaleChoice::Original125 => SEG_ORIGINAL,
+        FieldScaleChoice::SharpLarge => SEG_LARGE,
+    };
+    SegmentedControl::new(
+        id,
+        name,
+        vec![
+            Segment::new(SEG_SHARP, "1×"),
+            Segment::new(SEG_ORIGINAL, "1.25×"),
+            Segment::new(SEG_LARGE, "2×"),
+        ],
+    )
+    .mode(SegmentMode::SelectOne)
+    .selected(selected)
+    .disabled(!bar.enabled)
+    .min_segment_width(63.)
+    .on_select(
+        cx.listener(move |view: &mut Johjoh, id: &SharedString, _, cx| {
+            let choice = match &**id {
+                SEG_SHARP => FieldScaleChoice::SharpWide,
+                SEG_LARGE => FieldScaleChoice::SharpLarge,
+                _ => FieldScaleChoice::Original125,
+            };
+            view.set_field_scale(port, choice, cx);
+        }),
+    )
 }
 
 pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -> impl IntoElement {
@@ -259,80 +304,37 @@ pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -
         .child(div().w(px(layout::ROW_GAP)).flex_none())
         .child(card);
 
-    // ---- The one display option, directly under the mechanism ------------
-    let availability = app.scale_availability();
-    let selected = match app.field_scale {
-        FieldScaleChoice::SharpWide => SEG_SHARP,
-        FieldScaleChoice::Original125 => SEG_ORIGINAL,
-        FieldScaleChoice::SharpLarge => SEG_LARGE,
-    };
-    let first_line: AnyElement = match availability.presentation {
-        ScalePresentation::NoGames => div().h(px(24.)).into_any_element(),
-        ScalePresentation::SinjohOnly => div()
-            .h(px(24.))
-            .flex()
-            .items_center()
-            .text_color(hsla(theme.colors.text))
-            .child("Platinum uses its standard display.")
-            .into_any_element(),
-        ScalePresentation::Kohjoh | ScalePresentation::Mixed => div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(div().child("Display:"))
-            .child(
-                div().debug_selector(|| "field-scale".to_string()).child(
-                    SegmentedControl::new(
-                        "field-scale",
-                        "Overworld display scale",
-                        vec![
-                            Segment::new(SEG_SHARP, "1×"),
-                            Segment::new(SEG_ORIGINAL, "1.25×"),
-                            Segment::new(SEG_LARGE, "2×"),
-                        ],
-                    )
-                    .mode(SegmentMode::SelectOne)
-                    .selected(selected)
-                    .disabled(!availability.enabled)
-                    .min_segment_width(63.)
-                    .on_select(cx.listener(
-                        |view: &mut Johjoh, id: &SharedString, _, cx| {
-                            let choice = match &**id {
-                                SEG_SHARP => FieldScaleChoice::SharpWide,
-                                SEG_LARGE => FieldScaleChoice::SharpLarge,
-                                _ => FieldScaleChoice::Original125,
-                            };
-                            view.set_field_scale(choice, cx);
-                        },
-                    )),
-                ),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(theme.type_.size_small))
-                    .text_color(hsla(theme.colors.text_secondary))
-                    .child(app::scale_description(app.field_scale)),
-            )
-            .into_any_element(),
-    };
+    // ---- The display options, directly under the mechanism ----------------
+    // Three columns, so two bars line up: captions end at the bars, and the
+    // descriptions start after them. One bar is the same thing with one row.
+    let bar_height = px(theme.metrics.segment_height);
+    let column = || div().flex().flex_col().gap(px(layout::SCALE_GAP));
+    let cell = || div().h(bar_height).flex().items_center();
+    let mut captions = column().items_end();
+    let mut controls = column();
+    let mut descriptions = column();
+    for bar in app.scale_bars() {
+        let choice = app.field_scales.get(bar.port);
+        captions = captions.child(cell().child(bar.caption));
+        controls = controls.child(cell().child(scale_control(&bar, choice, cx)));
+        descriptions = descriptions.child(
+            cell()
+                .text_size(px(theme.type_.size_small))
+                .text_color(hsla(theme.colors.text_secondary))
+                .child(app::scale_description(choice)),
+        );
+    }
     let scale_row = div()
         .id("scale-row")
         .debug_selector(|| "scale-row".to_string())
         .h(px(layout::SCALE_H))
         .flex_none()
         .flex()
-        .flex_col()
-        .justify_center()
-        .gap(px(3.))
-        .child(first_line)
-        .children(availability.note.map(|note| {
-            div()
-                .truncate()
-                .text_size(px(theme.type_.size_small))
-                .text_color(hsla(theme.colors.text_secondary))
-                .child(note)
-        }));
+        .items_center()
+        .gap(px(8.))
+        .child(captions)
+        .child(controls)
+        .child(descriptions);
 
     // ---- Compact status/action strip: one surface, one action group -------
     let (primary, secondary) = app.status();

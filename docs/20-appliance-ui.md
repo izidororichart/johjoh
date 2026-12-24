@@ -99,13 +99,15 @@ local to `crates/johjoh-gui`.
   continuous shaft, triangular head, restrained dark/light shading. State
   colours are neutral grey, Aqua blue, subdued blue while installing and
   green on success. It is never a bar, a text glyph or a progress control.
-- The display row is ~**52 px** high. HG/SS show the active segmented control
-  at **63 px per segment** (`1×`, `1.25×`, `2×`, default `1.25×`). Mixed
-  Kohjoh/Sinjoh shows the same control plus only `Applies to HeartGold and
-  SoulSilver only.` Platinum-only shows the static sentence `Platinum uses
-  its standard display.` instead of a disabled control; an empty selection
-  reserves the same height without a dead selector. `Sinjoh scaling isn't
-  available yet.` must never appear in the UI.
+- The display row is **52 px** high and holds one segmented control for each
+  port being installed, at **63 px per segment** (`1×`, `1.25×`, `2×`, default
+  `1.25×`). HeartGold and SoulSilver read the same `3ds/kohjoh/config.txt`, so
+  they share one; Platinum's choice goes to `3ds/sinjoh/config.txt`. One port
+  shows a single `Display:` bar. Both ports show two bars, 8 px apart, with
+  the captions ending at the bars: the loaded Kohjoh games (`HeartGold:`,
+  `SoulSilver:` or `HeartGold & SoulSilver:`) above `Platinum:`. The two are
+  chosen separately. An empty selection reserves the same height without a
+  dead selector.
 - Beneath that, an **unboxed 56 px** action region sits directly on the metal:
   status text left, secondary text beneath it in smaller theme text, the single
   ~110 px progress indicator and the one action group right. Install is a
@@ -161,7 +163,8 @@ complicate the appliance.
 
 The visual pass is separate from implementation. On a desktop with a display,
 capture these states in the fixed 800 × 480 window: empty, one verified game,
-HG+SS, all three games, Platinum only, mixed Kohjoh/Sinjoh, installing,
+HG+SS, all three games, Platinum only, mixed Kohjoh/Sinjoh (two display
+bars), installing,
 success, failure, Log and inactive window. Capture empty and populated states
 at 100%, 125%, 150% and 200% display scaling; at least one capture must show
 the toolbar/body boundary at actual pixel resolution.

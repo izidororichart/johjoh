@@ -21,6 +21,7 @@ For every loaded, verified game, Johjoh writes a **complete** SD-root tree:
   kohjoh-gold.3dsx   kohjoh-silver.3dsx   sinjoh-platinum.3dsx
   kohjoh/data/heartgold.pak   soulsilver.pak   (+ manifests)
   sinjoh/data/platinum.pak                     (+ manifest)
+  kohjoh/config.txt   sinjoh/config.txt        (display scale)
 cias/
   kohjoh-gold.cia   kohjoh-silver.cia   sinjoh-platinum.cia
 johjoh-build.json
@@ -30,6 +31,9 @@ johjoh-build.json
 - **Runtime:** the matching `.3dsx`, **downloaded afresh from the current
   stable GitHub release on every install**. There is no bundled copy and no
   local override on the normal path.
+- **Display scale:** 1×, 1.25× or 2×, chosen for each port and written to its
+  `config.txt`. HeartGold and SoulSilver share one. Your other settings in
+  that file are kept.
 - **Forwarder CIA:** a HOME Menu shortcut with authentic ROM-derived art: the
   icon and localized titles from the ROM banner, and an animated 3D scene
   composed from the title screen (Ho-Oh, Lugia or Giratina, `docs/19`).
