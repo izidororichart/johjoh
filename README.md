@@ -124,6 +124,9 @@ pwsh tools/stage-cheats.ps1         # refresh the cheat scripts from pndse
 pwsh tools/package-windows.ps1      # self-contained exes + zip in dist/
 ```
 
+`tools/package-windows.ps1` also works on Linux with podman and wine: it
+builds the same zip in a container (`tools/cross-windows.ps1`).
+
 Plain `cargo build`/`cargo test` skip the GUI. `.pak` output is checked
 byte-for-byte against the original Python builders, kept as test oracles.
 
