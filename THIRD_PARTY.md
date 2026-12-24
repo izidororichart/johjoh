@@ -15,7 +15,7 @@ and the AppImage carry the components below. Their licence texts are in the
 | bannertool ([diasurgical/bannertool](https://github.com/diasurgical/bannertool)) | 1.2.0, `16d8c5a0ce02a5e06e64ab42275132fca57c04a2` | MIT | all |
 | kohjoh forwarder templates | kohjoh v0.0.6 | GPL-3.0 | all |
 | sinjoh forwarder template | sinjoh v0.0.2 | GPL-3.0 | all |
-| cheat scripts and `cheats.txt` ([estyseesghosts/pndse](https://github.com/estyseesghosts/pndse) `cheats/`) | `2f443ef54caa5919a0e8328435c253369d442450` | GPL-3.0 | all |
+| cheat scripts and `cheats.txt` ([estyseesghosts/pndse](https://github.com/estyseesghosts/pndse) `cheats/`) | `970e70e19df8695754fae65ba05969c4bc2ee041` | GPL-3.0 | all |
 
 The runtime `kohjoh-gold.3dsx` / `kohjoh-silver.3dsx` / `sinjoh-platinum.3dsx`
 is downloaded from the current stable release on every install, not bundled.
