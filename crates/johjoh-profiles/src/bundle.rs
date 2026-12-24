@@ -102,6 +102,8 @@ pub struct CheatBundle {
     pub license: String,
     /// The sample `cheats.txt`, with everything off.
     pub list: FileRef,
+    /// Lines of `number NAME`, for showing a Pokemon number. Not installed.
+    pub species: FileRef,
     pub scripts: Vec<FileRef>,
 }
 

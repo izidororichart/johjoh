@@ -789,6 +789,7 @@ pub fn verify_tools(bundle: &Bundle) -> Result<(), Error> {
         }
     }
     bundle.verified_ref(&bundle.cheats.list)?;
+    bundle.verified_ref(&bundle.cheats.species)?;
     for script in &bundle.cheats.scripts {
         bundle.verified_ref(script)?;
     }
