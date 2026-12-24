@@ -54,10 +54,12 @@ png = "0.17"
 libm = "0.2.16"
 ureq = "2.12"
 
-# GUI only. Silvestris is pinned to the reviewed devel/sil-cocoa-fixture
-# revision d575f34; GPUI stays on the exact Zed commit Silvestris builds
+# GUI only. Silvestris is pinned to the reviewed 0.3.0 development
+# revision ca766da7; GPUI stays on the exact Zed commit Silvestris builds
 # against, so a single GPUI is resolved. Moving either is deliberate.
-silvestris = { git = "https://github.com/estyseesghosts/silvestris", rev = "d575f34cb7472f86015c7421998464ea6247ec81" }
+# Only what Johjoh shows is compiled in: windows and controls, and the Aqua
+# fonts (Inter, Source Code Pro) plus Lato for the SD card's label. No Geist.
+silvestris = { git = "https://github.com/estyseesghosts/silvestris", rev = "ca766da772ce96aa15724c588ed9d2a9cb7f0d84", default-features = false, features = ["windows", "inter", "source-code-pro", "lato"] }
 gpui = { git = "https://github.com/zed-industries/zed", rev = "6b720973027999bae402df23d469026f4cced988", default-features = false }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "6b720973027999bae402df23d469026f4cced988", default-features = false }
 

@@ -39,8 +39,8 @@ The Linux makerom and bannertool are built from the same commits by
 | Component | Licence |
 | --- | --- |
 | [GPUI](https://github.com/zed-industries/zed) (Zed, rev `6b720973027999bae402df23d469026f4cced988`) | Apache-2.0 |
-| [Silvestris](https://github.com/estyseesghosts/silvestris) (`devel/sil-cocoa-fixture`, `d575f34c`) | **not yet declared**: Silvestris has no licence file |
-| Lato 2.015, Inter, Geist Mono, Source Code Pro (embedded by Silvestris) | SIL Open Font License 1.1 |
+| [Silvestris](https://github.com/estyseesghosts/silvestris) (0.3.0, `ca766da7`) | **not yet declared**: Silvestris has no licence file |
+| Lato 2.015, Inter, Source Code Pro (embedded by Silvestris) | SIL Open Font License 1.1 |
 
 The Rust crates in both executables are under their own permissive
 licences. Generating that list (for example with `cargo about`) is still to

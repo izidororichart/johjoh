@@ -13,7 +13,7 @@ use std::rc::Rc;
 use gpui::{
     div, prelude::*, px, AnyElement, App, AppContext, Entity, MouseButton, SharedString, Window,
 };
-use silvestris::command::CommandRegistry;
+use silvestris::command::{self, CommandRegistry};
 use silvestris::controls::tooltip;
 use silvestris::core::command::CommandId;
 use silvestris::icons::{ConsumerArtwork, PictorialState};
@@ -68,11 +68,11 @@ fn pictorial_item(
     let PictorialItem {
         id,
         label,
-        command,
+        command: command_name,
         artwork,
     } = item;
     let theme = cx.theme().clone();
-    let command_id: CommandId = command.into();
+    let command_id: CommandId = command_name.into();
     let descriptor = registry.read(cx).descriptors().get(&command_id).cloned();
     let enabled = descriptor.as_ref().is_some_and(|d| d.enabled);
     let checked = descriptor.as_ref().is_some_and(|d| d.checked);
@@ -91,12 +91,7 @@ fn pictorial_item(
     if !enabled {
         pressed.set(false);
     }
-    let state = PictorialState {
-        enabled,
-        active_window: window.is_window_active(),
-        pressed: pressed.get(),
-        selected: checked,
-    };
+    let state = PictorialState::new(enabled, window.is_window_active(), pressed.get(), checked);
     let art = artwork.stateful_toolbar_element(state, window, cx);
     let ink = if enabled && state.active_window {
         theme.colors.text
@@ -180,7 +175,7 @@ fn pictorial_item(
                 pressed.set(false);
                 window.refresh();
                 cx.stop_propagation();
-                CommandRegistry::invoke(&click_registry, &click_command, window, cx);
+                command::dispatch(&click_registry, None, &click_command, window, cx);
             })
         })
         // Shallow inset instead of Silvestris's nearly black selected bevel.

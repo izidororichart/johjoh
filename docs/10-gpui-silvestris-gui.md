@@ -5,21 +5,22 @@ This document describes the implemented GUI. The product contract is
 
 ## Pin and ownership
 
-- Silvestris is pinned to the exact reviewed revision `d575f34…`
-  (`devel/sil-cocoa-fixture`); GPUI stays on Zed commit
-  `6b720973…`, Rust 1.98.1. Never use a moving branch.
+- Silvestris is pinned to the exact reviewed revision `ca766da7…` (0.3.0);
+  GPUI stays on Zed commit `6b720973…`, Rust 1.98.1. Never use a moving
+  branch.
 - `johjoh-gui` is the only crate that depends on `gpui`, `gpui_platform` and
   `silvestris`. CLI and core remain headless. The GUI calls `johjoh-core`
   directly and never shells out to the CLI.
-- Silvestris owns window chrome, toolbar, buttons, panels, sheets, focus and
-  the theme. Johjoh owns its domain state, the device-deck drawings, file-drop
-  policy and the worker boundary. Do not fork or re-implement a Silvestris
-  control. Read the pinned `docs/consumers.md` and `docs/testing.md` before
-  changing framework-facing code.
+- Silvestris owns window chrome, toolbar, buttons, sheets, focus and the
+  theme. File dialogs are the system's own, on purpose. Johjoh owns its domain
+  state, the device-deck drawings, file-drop policy and the worker boundary.
+  Do not fork or re-implement a Silvestris control. Read the pinned
+  `docs/consumers.md` and `docs/testing.md` before changing framework-facing
+  code.
 
 ## Window and composition
 
-One fixed Aqua-Light utility window, about 840×600 logical px. `silvestris::init`
+One fixed Aqua-Light utility window, 800×480 logical px. `silvestris::init`
 is called with `ThemePreference::explicit(ThemeId::AQUA_LIGHT)` before the
 window opens; there is no theme switcher and no dark mode. A real
 `toolbar::Toolbar` is mounted through `WindowFrame::toolbar_component` and
@@ -75,9 +76,9 @@ states are exactly `empty`, `checking`, `ready`, `installing`, `success`,
 
 Both ROM entry points call the same `add_roms()` implementation:
 
-- Silvestris `OpenPanel` in Choose mode, files enabled, directories disabled,
-  multiple selection enabled, `.nds` extension policy, titled **Choose Game
-  ROMs**.
+- The system's open dialog (`cx.prompt_for_paths`): files enabled, directories
+  disabled, multiple selection enabled, titled **Choose Game ROMs**. It has no
+  extension filter, so `add_roms()` enforces `.nds`.
 - `ExternalPaths` drops on the cartridge area. Directories and unsupported
   extensions are rejected before a worker is launched.
 
@@ -89,10 +90,9 @@ hidden until the ROM passes the hash allowlist. Replacing a game with a newly
 verified ROM replaces that game's row.
 
 The SD-card drawing is the destination affordance: clicking it opens a
-directory-only `OpenPanel` in window-associated Choose mode. It shows the
-folder/volume name with one truncated secondary path line; it never claims a
-card was detected. Only one panel is open at a time. Log's **Save Log…** uses
-`SavePanel` in a sheet attached to the window.
+directory-only system dialog. It shows the folder/volume name with one
+truncated secondary path line; it never claims a card was detected. Log's
+**Save Log…** uses the system's save dialog (`cx.prompt_for_new_path`).
 
 ## Install and operation state
 
@@ -132,7 +132,7 @@ bounded `VecDeque` (≤1000 lines), not just the latest event.
 Use `silvestris::test_support::Scenario` with stable debug selectors for
 scenario tests (initial page, keyboard reachability, disabled Install,
 checking/failed ROMs, double activation, cancel, Log during install, conflict
-cancel/replace, success retention, panel wiring, toolbar states). Headless
+cancel/replace, success retention, dialog wiring, toolbar states). Headless
 scenarios prove dispatch and layout, not native dialogs, Explorer drops or
 font rasterisation; those belong in the visual/platform gate. Check the UI at
 100%, 125%, 150% and 200% and in the inactive-window state.

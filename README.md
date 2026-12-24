@@ -41,7 +41,7 @@ Unsupported or damaged ROMs are rejected before anything is written.
 
 ## GUI
 
-Run `johjoh-gui`. It is one fixed window (about 840×600) built on GPUI and
+Run `johjoh-gui`. It is one fixed window (800×480) built on GPUI and
 Silvestris in **Aqua Light only**, with a two-item pictorial toolbar
 (**Install**, **Log**) and a device deck: cartridges on the left, an SD card
 on the right, a recessed status readout below, and one Install action. During
@@ -49,11 +49,13 @@ an install the same surface becomes progress plus Cancel. See
 `docs/20-appliance-ui.md` for the normative contract and
 `docs/10-gpui-silvestris-gui.md` for the implementation map.
 
-Rom files may be added by dropping them onto the cartridge area or through
-the **Choose Game ROMs** panel; both use the same verification path. The SD
-card illustration itself is the destination affordance. Successful installs
-leave the ROMs and destination loaded so the result stays intelligible; a
-recoverable failure does too, so retrying is one click.
+Rom files may be added by dropping them onto the cartridge area or through the
+system's own file dialog (**Choose Game ROMs**); both use the same
+verification path. Johjoh uses the system's dialogs on purpose, not
+Silvestris's file panels. The SD card illustration itself is the destination
+affordance. Successful installs leave the ROMs and destination loaded so the
+result stays intelligible; a recoverable failure does too, so retrying is one
+click.
 
 ## CLI
 

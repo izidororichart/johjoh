@@ -55,12 +55,7 @@ pub mod layout {
 }
 
 fn rgba(c: [u8; 4], a: f32) -> Hsla {
-    let mut h = hsla(Rgba8 {
-        r: c[0],
-        g: c[1],
-        b: c[2],
-        a: c[3],
-    });
+    let mut h = hsla(Rgba8::rgba(c[0], c[1], c[2], c[3]));
     h.a *= a;
     h
 }

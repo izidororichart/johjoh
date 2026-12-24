@@ -28,7 +28,7 @@ no updater, no preferences window, no Simple/Expert switch, no removable-volume
 browser, no simulator and no cover-art downloader.
 
 A recoverable failure must leave the **destination and the verified ROMs
-selected** so the user can retry. Only a file-panel interaction may change
+selected** so the user can retry. Only a file dialog or a drop may change
 inputs; inputs never change while a job is active.
 
 ## 2. User-visible operating states
@@ -43,7 +43,7 @@ checking --bad ROM--> failure (ROM row only)
 ready --choose Install--> installing
 installing --done--> success
 installing --cancel/failure--> failure
-failure/success --panel input--> ready (or empty)
+failure/success --new input--> ready (or empty)
 ```
 
 State rules:
@@ -65,7 +65,8 @@ State rules:
 This section supersedes the visual prescriptions in
 `docs/22-appliance-ui-refine.txt`, which is retained only as historical
 record. The product and operational contract above still wins on behaviour.
-Silvestris and GPUI are frozen: all work is local to `crates/johjoh-gui`.
+Silvestris and GPUI are pinned, and moved only on purpose. All visual work is
+local to `crates/johjoh-gui`.
 
 - Fixed Aqua-Light utility window, **800 × 480 logical px**, fixed-size; the
   same frame is used by Install and Log. The only toolbar destinations are
@@ -147,7 +148,8 @@ The final source must contain **none** of the following:
 - Bundled app fallback (`AppOrigin::Bundled`/`Local`, `ReleasePolicy::Bundled`,
   per-game `.3dsx` overrides) on the normal build path.
 - Generic-art bundle files or manifest entries.
-- GPUI path prompts in the GUI; both file choices use Silvestris panels.
+- Silvestris file panels. Johjoh deliberately uses the system's own file
+  dialogs, through GPUI's `prompt_for_paths` and `prompt_for_new_path`.
 - A permanent log quadrant; Log is a real secondary page.
 
 All normal builds are complete SD-root packages with a fresh online runtime
@@ -175,5 +177,5 @@ compositor cache invalidation, the scale presentation, pluralization, SD label
 fitting, hook survival in both SVGs, the 56 px action region, the 690 px row
 with a 52 px arrow, the single `status-progress` selector, canonical artwork,
 page/toolbar synchronization and the absence of a second log pane. They cannot
-prove native panel behaviour, drag-and-drop, inactive chrome or rasterisation
+prove native dialog behaviour, drag-and-drop, inactive chrome or rasterisation
 quality; those stay manual checks and no design is accepted from tests alone.

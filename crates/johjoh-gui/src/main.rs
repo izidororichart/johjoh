@@ -555,7 +555,7 @@ mod tests {
         let icons = include_str!("artwork/icons.rs");
 
         assert!(
-            commands.contains("CommandRegistry::invoke"),
+            commands.contains("command::dispatch("),
             "custom view dispatches real commands"
         );
         assert!(

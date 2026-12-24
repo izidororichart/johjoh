@@ -15,7 +15,7 @@ use silvestris::core::Rgba8;
 use silvestris::ActiveTheme;
 
 fn grey(r: u8, g: u8, b: u8, a: f32) -> gpui::Hsla {
-    let mut c = hsla(Rgba8 { r, g, b, a: 255 });
+    let mut c = hsla(Rgba8::rgba(r, g, b, 255));
     c.a *= a;
     c
 }

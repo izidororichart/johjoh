@@ -20,10 +20,10 @@ johjoh-profiles = { workspace = true }
 johjoh-art = { workspace = true }
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
-silvestris = { workspace = true, features = ["std-fs"] }
+silvestris = { workspace = true }
 
 [dev-dependencies]
-silvestris = { workspace = true, features = ["std-fs", "test-support"] }
+silvestris = { workspace = true, features = ["test-support"] }
 
 [features]
 # Release builds: one self-contained executable with the bundle inside.

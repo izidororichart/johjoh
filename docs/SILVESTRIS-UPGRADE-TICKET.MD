@@ -396,6 +396,12 @@ One verification caveat: Silvestris records Johjoh as having passed its consumer
 
 ## Deferred: one material behind title bar, toolbar and body (recorded 2026-11-27)
 
+> Update, 2026-12-23: Johjoh now pins Silvestris 0.3.0 at
+> `ca766da772ce96aa15724c588ed9d2a9cb7f0d84`. Aqua's text is now Inter, not
+> Lato, and segmented controls have 5 px corners, not round ends. The local
+> workaround described here stays. The file and line
+> numbers below are for the older pin.
+
 Johjoh deliberately remains pinned to Silvestris
 `d575f34cb7472f86015c7421998464ea6247ec81`; this pass does not edit, patch,
 vendor or upgrade Silvestris. The limitation is in the pinned implementation:
