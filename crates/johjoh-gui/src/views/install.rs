@@ -158,7 +158,7 @@ fn cheats_checkbox(
     disabled: bool,
     cx: &mut Context<Johjoh>,
 ) -> impl IntoElement {
-    Checkbox::new("cheats", "Cheat menu")
+    Checkbox::new("cheats", "Cheats")
         .size(ControlSize::Small)
         .checked(choice == CheatsChoice::Install)
         .disabled(disabled)
@@ -342,8 +342,21 @@ pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -
             .right_0()
             .h_full()
             .flex()
-            .items_center()
-            .child(cheats_checkbox(app.cheats, working, cx))
+            .flex_col()
+            .justify_center()
+            .gap(px(layout::SCALE_GAP))
+            .child(cell().child(cheats_checkbox(app.cheats, working, cx)))
+            .child(
+                cell().child(
+                    Button::new("choose-cheats", "Choose…")
+                        .size(ControlSize::Small)
+                        .disabled(working || !app.can_set_up_cheats())
+                        .accessible_label("Choose Cheats")
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.open_cheats(window, cx);
+                        })),
+                ),
+            )
     });
     for bar in bars {
         let choice = app.field_scales.get(bar.port);

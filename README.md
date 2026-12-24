@@ -35,9 +35,10 @@ johjoh-build.json
 - **Display scale:** 1×, 1.25× or 2×, chosen for each port and written to its
   `config.txt`. HeartGold and SoulSilver share one. Your other settings in
   that file are kept.
-- **Cheats, if you tick Cheat menu:** the ports' cheat scripts, all off, with
-  the in-game cheat menu turned on. An existing `cheats.txt` keeps everything
-  else you set in it. Unticked, no cheats folder is touched.
+- **Cheats, if you tick Cheats:** the ports' cheat scripts, with the in-game
+  cheat menu turned on. Everything starts off; **Choose…** opens a window where
+  you can turn cheats on and set them up first. An existing `cheats.txt` keeps
+  everything you didn't change. Unticked, no cheats folder is touched.
 - **Forwarder CIA:** a HOME Menu shortcut with authentic ROM-derived art: the
   icon and localized titles from the ROM banner, and an animated 3D scene
   composed from the title screen (Ho-Oh, Lugia or Giratina, `docs/19`).
@@ -77,6 +78,7 @@ johjoh build heartgold.nds --out sd          # data + fresh .3dsx + forwarder CI
 johjoh build heartgold.nds soulsilver.nds platinum.nds --out sd
 johjoh build platinum.nds --sd-root E:\      # straight onto a mounted SD card
 johjoh build platinum.nds --out sd --cheats  # with the cheat scripts and menu
+johjoh build platinum.nds --out sd --cheat exp_rate=on --cheat exp_rate.percent=300
 johjoh verify sd                             # re-check a package (read-only)
 johjoh bundle                                # list and verify bundled tools
 johjoh render-title heartgold.nds --out art  # developer diagnostics (private!)

@@ -20,7 +20,8 @@ use johjoh_profiles::{Game, Port};
 use johjoh_rom::{nitrofs, VerifiedRom};
 
 use crate::art::{self, ForwarderArt};
-use crate::cheats::{self, CheatsChoice};
+use crate::cheat_catalog::CheatCatalog;
+use crate::cheats::{self, CheatChanges, CheatsChoice};
 use crate::port_config;
 use crate::{App, BuildRequest, Cancel, Error, ErrorKind, Event, Events, Stage};
 
@@ -64,6 +65,9 @@ pub struct PlannedOutput {
     /// A cheat script that is already there byte for byte. It is left alone, so
     /// it needs no permission; a script the user edited does.
     pub unchanged: bool,
+    /// A cheat script that is neither the bundled one nor the one an earlier
+    /// install recorded, so replacing it would lose the user's changes.
+    pub edited: bool,
     pub estimated_size: Option<u64>,
     /// For a managed file only: SHA-256 of the bytes observed at
     /// plan time, re-checked immediately before replacement.
@@ -83,6 +87,10 @@ impl Plan {
             .iter()
             .filter(|o| o.exists && !o.unchanged && o.kind != OutputKind::BuildRecord && !o.kind.is_managed())
             .collect()
+    }
+    /// The cheat scripts the user edited and this install would replace.
+    pub fn edited_scripts(&self) -> Vec<String> {
+        self.outputs.iter().filter(|o| o.edited).map(|o| o.path.clone()).collect()
     }
     pub fn estimated_bytes(&self) -> u64 {
         self.outputs.iter().filter_map(|o| o.estimated_size).sum()
@@ -147,16 +155,16 @@ fn plan_outputs(games: &[Game], cheat_scripts: Option<&[FileRef]>) -> Vec<Planne
     let mut outputs = Vec::new();
     for &game in games {
         let (pak, manifest, app, cia) = rel_paths(game);
-        outputs.push(PlannedOutput { path: pak, game: Some(game), port: None, kind: OutputKind::Pak, exists: false, unchanged: false, estimated_size: None, preimage_hash: None });
-        outputs.push(PlannedOutput { path: manifest, game: Some(game), port: None, kind: OutputKind::Manifest, exists: false, unchanged: false, estimated_size: None, preimage_hash: None });
-        outputs.push(PlannedOutput { path: app, game: Some(game), port: None, kind: OutputKind::App, exists: false, unchanged: false, estimated_size: None, preimage_hash: None });
-        outputs.push(PlannedOutput { path: cia, game: Some(game), port: None, kind: OutputKind::Cia, exists: false, unchanged: false, estimated_size: None, preimage_hash: None });
+        outputs.push(PlannedOutput { path: pak, game: Some(game), port: None, kind: OutputKind::Pak, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None });
+        outputs.push(PlannedOutput { path: manifest, game: Some(game), port: None, kind: OutputKind::Manifest, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None });
+        outputs.push(PlannedOutput { path: app, game: Some(game), port: None, kind: OutputKind::App, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None });
+        outputs.push(PlannedOutput { path: cia, game: Some(game), port: None, kind: OutputKind::Cia, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None });
     }
     for port in Port::ALL {
         if !games.iter().any(|g| g.profile().port == port) {
             continue;
         }
-        let shared = |path, kind| PlannedOutput { path, game: None, port: Some(port), kind, exists: false, unchanged: false, estimated_size: None, preimage_hash: None };
+        let shared = |path, kind| PlannedOutput { path, game: None, port: Some(port), kind, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None };
         outputs.push(shared(port_config::rel_path(port), OutputKind::PortConfig));
         if let Some(scripts) = cheat_scripts {
             outputs.push(shared(cheats::list_rel_path(port), OutputKind::CheatList));
@@ -165,7 +173,7 @@ fn plan_outputs(games: &[Game], cheat_scripts: Option<&[FileRef]>) -> Vec<Planne
             }
         }
     }
-    outputs.push(PlannedOutput { path: BUILD_JSON.into(), game: None, port: None, kind: OutputKind::BuildRecord, exists: false, unchanged: false, estimated_size: None, preimage_hash: None });
+    outputs.push(PlannedOutput { path: BUILD_JSON.into(), game: None, port: None, kind: OutputKind::BuildRecord, exists: false, unchanged: false, edited: false, estimated_size: None, preimage_hash: None });
     outputs
 }
 
@@ -255,7 +263,11 @@ pub fn plan(req: &BuildRequest, events: &mut dyn Events, cancel: &Cancel) -> Res
     // The script list is part of the bundle, so a dry run reads it too.
     let cheat_scripts = match req.cheats {
         CheatsChoice::LeaveAlone => None,
-        CheatsChoice::Install => Some(crate::load_bundle()?.cheats.scripts),
+        CheatsChoice::Install => {
+            let bundle = crate::load_bundle()?;
+            check_cheat_changes(&CheatCatalog::load(&bundle)?, &req.cheat_changes)?;
+            Some(bundle.cheats.scripts)
+        }
     };
     let mut outputs = plan_outputs(&games, cheat_scripts.as_deref());
     for o in &mut outputs {
@@ -293,13 +305,8 @@ pub fn plan(req: &BuildRequest, events: &mut dyn Events, cancel: &Cancel) -> Res
             return Err(Error::new(ErrorKind::DestinationConflict, format!("{} is a link; refusing", o.path)));
         }
     }
-    for o in &mut outputs {
-        let (OutputKind::CheatScript, Some(port), true) = (o.kind, o.port, o.exists) else {
-            continue;
-        };
-        let live = sha256_file(&to_native(dest, &o.path))?;
-        let shipped = cheat_scripts.iter().flatten().find(|s| cheats::script_rel_path(port, s) == o.path);
-        o.unchanged = shipped.is_some_and(|s| live.eq_ignore_ascii_case(&s.sha256));
+    if let Some(scripts) = &cheat_scripts {
+        mark_existing_scripts(dest, scripts, &mut outputs)?;
     }
     // A user-edited file is never overwritten blindly. Record exactly what
     // is on the card now; `commit` re-checks this hash just before replacing.
@@ -314,7 +321,7 @@ pub fn plan(req: &BuildRequest, events: &mut dyn Events, cancel: &Cancel) -> Res
         if o.kind == OutputKind::CheatList {
             let port = o.port.expect("plan_outputs gives every cheat list its port");
             let list = fs::read(&native).map_err(|e| invalid(format!("{} cannot be read: {e}", o.path)))?;
-            cheats::turn_on_menu(port, &list)?; // refuse a list the game can't read
+            cheats::merge_list(port, &list, req.cheat_changes.get(port))?; // refuse a list the game can't read
             o.preimage_hash = Some(sha256_file(&native)?);
             continue;
         }
@@ -334,16 +341,45 @@ pub fn plan(req: &BuildRequest, events: &mut dyn Events, cancel: &Cancel) -> Res
         let c = plan.conflicts();
         if !c.is_empty() {
             let list: Vec<&str> = c.iter().map(|o| o.path.as_str()).collect();
-            return Err(Error::new(
-                ErrorKind::DestinationConflict,
-                format!(
-                    "these files already exist at the destination: {}. Johjoh will replace only files it made, never saves or unrelated files; choose Replace to continue",
-                    list.join(", ")
-                ),
-            ));
+            let edited = plan.edited_scripts();
+            let mut message = format!(
+                "these files already exist at the destination: {}. Johjoh will replace only files it made, never saves or unrelated files; choose Replace to continue",
+                list.join(", ")
+            );
+            if !edited.is_empty() {
+                message.push_str(&format!(". You have edited these cheat scripts, and replacing them loses your changes to them: {}", edited.join(", ")));
+            }
+            return Err(Error { edited_scripts: edited, ..Error::new(ErrorKind::DestinationConflict, message) });
         }
     }
     Ok(plan)
+}
+
+/// Tell the cheat scripts that need no replacing, and those the user edited,
+/// from what an earlier install wrote.
+fn mark_existing_scripts(dest: &Path, scripts: &[FileRef], outputs: &mut [PlannedOutput]) -> Result<(), Error> {
+    let record = read_record(&to_native(dest, BUILD_JSON));
+    for o in outputs {
+        let (OutputKind::CheatScript, Some(port), true) = (o.kind, o.port, o.exists) else {
+            continue;
+        };
+        let live = sha256_file(&to_native(dest, &o.path))?;
+        let shipped = scripts.iter().find(|s| cheats::script_rel_path(port, s) == o.path);
+        o.unchanged = shipped.is_some_and(|s| live.eq_ignore_ascii_case(&s.sha256));
+        // An older bundled script that nobody touched also differs.
+        o.edited = !o.unchanged && !recorded_cheat_hash(record.as_ref(), port, &o.path).is_some_and(|h| live.eq_ignore_ascii_case(h));
+    }
+    Ok(())
+}
+
+/// Every change must be one the bundled cheats know.
+fn check_cheat_changes(catalog: &CheatCatalog, changes: &CheatChanges) -> Result<(), Error> {
+    for port in Port::ALL {
+        for (key, value) in changes.get(port) {
+            catalog.check(key, value)?;
+        }
+    }
+    Ok(())
 }
 
 /// Removes the staging directory however the build ends.
@@ -453,7 +489,7 @@ pub fn execute(
                 let port = o.port.expect("plan_outputs gives every cheat list its port");
                 let live = to_native(dest, &o.path);
                 let list = if live.exists() { fs::read(&live)? } else { fs::read(bundle.verified_ref(&bundle.cheats.list)?)? };
-                fs::write(&target, cheats::turn_on_menu(port, &list)?)?;
+                fs::write(&target, cheats::merge_list(port, &list, req.cheat_changes.get(port))?)?;
             }
             OutputKind::CheatScript => {
                 let port = o.port.expect("plan_outputs gives every cheat script its port");
@@ -461,9 +497,8 @@ pub fn execute(
                     Error::new(ErrorKind::MissingBundle, format!("the bundle has no {}", o.path))
                 })?;
                 fs::copy(bundle.verified_ref(script)?, &target)?;
-                let live = to_native(dest, &o.path);
-                if live.exists() && !sha256_file(&live)?.eq_ignore_ascii_case(&script.sha256) {
-                    warnings.push(format!("{} differed from Johjoh's copy and was replaced", o.path));
+                if o.edited {
+                    warnings.push(format!("{} was replaced, and your changes to it are gone", o.path));
                 }
             }
             OutputKind::BuildRecord => continue, // written after everything else
@@ -585,10 +620,7 @@ fn build_record(
     // Merge with a previous johjoh record so a later install into the same
     // SD card keeps every game's entry. Partial builds no longer exist, but
     // earlier Johjoh output must survive.
-    let previous: Option<Value> = fs::read_to_string(existing)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .filter(|v| v.get("johjoh_build").is_some());
+    let previous = read_record(existing);
     let mut games: Map<String, Value> = previous
         .as_ref()
         .and_then(|v| v.get("games").and_then(|g| g.as_object().cloned()))
@@ -650,6 +682,17 @@ fn build_record(
         "ports": ports,
     });
     Ok(serde_json::to_string_pretty(&v).unwrap() + "\n")
+}
+
+/// The record an earlier install left, if it is there and readable.
+fn read_record(path: &Path) -> Option<serde_json::Value> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok().filter(|v| v.get("johjoh_build").is_some())
+}
+
+/// The hash an earlier install recorded for a port's cheat file.
+fn recorded_cheat_hash<'a>(record: Option<&'a serde_json::Value>, port: Port, path: &str) -> Option<&'a str> {
+    record?.get("ports")?.get(port.key())?.get("cheats")?.get("outputs")?.get(path)?.get("sha256")?.as_str()
 }
 
 /// The record's `ports` table: the cheat files each port got. They belong to a
@@ -830,11 +873,11 @@ mod tests {
     }
 
     fn output(rel: &str) -> PlannedOutput {
-        PlannedOutput { path: rel.to_string(), game: None, port: None, kind: OutputKind::Pak, exists: true, unchanged: false, estimated_size: None, preimage_hash: None }
+        PlannedOutput { path: rel.to_string(), game: None, port: None, kind: OutputKind::Pak, exists: true, unchanged: false, edited: false, estimated_size: None, preimage_hash: None }
     }
 
     fn managed_config(rel: &str, preimage_hash: Option<String>) -> PlannedOutput {
-        PlannedOutput { path: rel.to_string(), game: None, port: Some(Port::Kohjoh), kind: OutputKind::PortConfig, exists: preimage_hash.is_some(), unchanged: false, estimated_size: None, preimage_hash }
+        PlannedOutput { path: rel.to_string(), game: None, port: Some(Port::Kohjoh), kind: OutputKind::PortConfig, exists: preimage_hash.is_some(), unchanged: false, edited: false, estimated_size: None, preimage_hash }
     }
 
     #[test]
@@ -848,6 +891,7 @@ mod tests {
             dry_run: true,
             field_scales: FieldScales::default(),
             cheats: CheatsChoice::LeaveAlone,
+            cheat_changes: CheatChanges::default(),
         };
         let e = plan(&req, &mut |_: Event| {}, &Cancel::default()).unwrap_err();
         assert_eq!(e.kind, ErrorKind::InvalidArguments);
@@ -865,6 +909,7 @@ mod tests {
             dry_run: true,
             field_scales: FieldScales::default(),
             cheats: CheatsChoice::LeaveAlone,
+            cheat_changes: CheatChanges::default(),
         };
         let e = plan(&req, &mut |_: Event| {}, &Cancel::default()).unwrap_err();
         assert_eq!(e.kind, ErrorKind::InvalidArguments);
@@ -906,6 +951,51 @@ mod tests {
         );
         assert_eq!(cheat_paths(&[Game::HeartGold, Game::SoulSilver], Some(&scripts)).len(), 3, "one shared folder");
         assert_eq!(cheat_paths(&Game::ALL, Some(&scripts)).len(), 6);
+    }
+
+    #[test]
+    fn only_scripts_the_user_edited_are_reported_as_edited() {
+        let dest = temp_dir();
+        let folder = dest.join("3ds/kohjoh/cheats");
+        fs::create_dir_all(&folder).unwrap();
+        let rel = |name: &str| format!("3ds/kohjoh/cheats/{name}.lua");
+        let shipped = folder.join("shipped.tmp");
+        fs::write(&shipped, "-- new\n").unwrap();
+        let sha256 = sha256_file(&shipped).unwrap();
+        fs::write(folder.join("same.lua"), "-- new\n").unwrap();
+        fs::write(folder.join("older.lua"), "-- old\n").unwrap();
+        fs::write(folder.join("edited.lua"), "-- old\n-- mine\n").unwrap();
+        let old = sha256_file(&folder.join("older.lua")).unwrap();
+        let record = serde_json::json!({
+            "johjoh_build": 1,
+            "ports": { "kohjoh": { "cheats": { "outputs": {
+                rel("older"): { "sha256": old.clone() },
+                rel("edited"): { "sha256": old },
+            } } } },
+        });
+
+        let names = ["same", "older", "edited", "absent"];
+        let scripts = names.map(|n| FileRef { file: format!("cheats/{n}.lua"), sha256: sha256.clone() });
+        let edited = || {
+            let mut outputs = names.map(|n| PlannedOutput {
+                kind: OutputKind::CheatScript,
+                port: Some(Port::Kohjoh),
+                exists: n != "absent",
+                ..output(&rel(n))
+            });
+            mark_existing_scripts(&dest, &scripts, &mut outputs).unwrap();
+            let plan = Plan { roms: Vec::new(), outputs: outputs.to_vec(), destination: dest.clone() };
+            (plan.edited_scripts(), plan.conflicts().len())
+        };
+        assert_eq!(edited().0, [rel("older"), rel("edited")], "without a record nobody can tell");
+        fs::write(dest.join(BUILD_JSON), record.to_string()).unwrap();
+        assert_eq!(edited(), (vec![rel("edited")], 2), "an untouched older script is still replaced");
+        fs::remove_file(folder.join("older.lua")).unwrap();
+        for name in ["older", "edited"] {
+            fs::write(folder.join(format!("{name}.lua")), "-- new\n").unwrap();
+        }
+        assert_eq!(edited(), (vec![], 0), "nothing to replace");
+        let _ = fs::remove_dir_all(&dest);
     }
 
     #[test]

@@ -108,10 +108,17 @@ local to `crates/johjoh-gui`.
   `SoulSilver:` or `HeartGold & SoulSilver:`) above `Platinum:`. The two are
   chosen separately. An empty selection reserves the same height without a
   dead selector.
-- One small `Cheat menu` checkbox sits at the right end of the display row,
-  under the SD card, and moves nothing else. It is off by default, disabled
-  during an install and absent while no game is loaded. See
-  `docs/09-cli-and-sd-outputs.md` for what it installs.
+- One small `Cheats` checkbox sits at the right end of the display row, under
+  the SD card, and moves nothing else. It is off by default, disabled during an
+  install and absent while no game is loaded. A small `Choose…` button below it
+  is enabled while the box is ticked. See `docs/09-cli-and-sd-outputs.md` for
+  what they install.
+- `Choose…` opens the Cheats window: a modeless 560 × 520 px dialog, one at a
+  time, with stock controls only. Tabs hold the groups the scripts name. Each
+  cheat has a checkbox, a description and, while it is on, its settings. With
+  both ports loaded, radio buttons above the tabs pick whose cheats are shown.
+  Closing it keeps the choices. It closes by itself when the box is unticked or
+  the last game is removed, and doesn't keep the app running.
 - Beneath that, an **unboxed 56 px** action region sits directly on the metal:
   status text left, secondary text beneath it in smaller theme text, the single
   ~110 px progress indicator and the one action group right. Install is a

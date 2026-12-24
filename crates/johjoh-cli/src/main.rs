@@ -10,7 +10,9 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use johjoh_core::build::{BuildReport, Plan};
-use johjoh_core::{BuildRequest, Cancel, CheatsChoice, Error, ErrorKind, Event, Game, Stage};
+use johjoh_core::cheat_catalog::CheatCatalog;
+use johjoh_core::{BuildRequest, Cancel, CheatChanges, CheatsChoice, Error, ErrorKind, Event, Game, Stage};
+use johjoh_profiles::Port;
 
 const SCHEMA: u32 = 1;
 
@@ -33,19 +35,41 @@ struct Cli {
 
 #[derive(Args)]
 struct CheatsArg {
-    /// Add the cheat scripts, all off, and turn on the in-game cheat menu.
-    /// Without this, nothing in a cheats folder is touched.
+    /// Add the cheat scripts and turn on the in-game cheat menu. Cheats start
+    /// off. Without this or --cheat, nothing in a cheats folder is touched.
     #[arg(long)]
     cheats: bool,
+    /// Set a cheat (`fast_text=on`) or one of its settings
+    /// (`exp_rate.percent=300`) in every port being installed. Implies
+    /// --cheats; can be given more than once.
+    #[arg(long = "cheat", value_name = "NAME[.SETTING]=VALUE")]
+    changes: Vec<String>,
 }
 
 impl CheatsArg {
     fn choice(&self) -> CheatsChoice {
-        if self.cheats {
+        if self.cheats || !self.changes.is_empty() {
             CheatsChoice::Install
         } else {
             CheatsChoice::LeaveAlone
         }
+    }
+
+    /// The changes, checked against the bundled cheats. The last one for a key
+    /// counts, as it does in `cheats.txt`.
+    fn changes(&self) -> Result<CheatChanges, Error> {
+        let mut changes = CheatChanges::default();
+        if self.changes.is_empty() {
+            return Ok(changes);
+        }
+        let catalog = CheatCatalog::load(&johjoh_core::load_bundle()?)?;
+        for text in &self.changes {
+            let (key, value) = catalog.parse_change(text)?;
+            for port in Port::ALL {
+                changes.get_mut(port).insert(key.clone(), value.clone());
+            }
+        }
+        Ok(changes)
     }
 }
 
@@ -208,6 +232,8 @@ fn print_plan(out: &Out, plan: &Plan, dry_run: bool) {
             "  (exists; your other settings are kept)"
         } else if o.unchanged {
             "  (exists; unchanged)"
+        } else if o.edited {
+            "  (exists; would be replaced, losing your changes)"
         } else {
             "  (exists; would be replaced)"
         };
@@ -275,6 +301,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
                 dry_run: true,
                 field_scales: johjoh_core::FieldScales::default(),
                 cheats: cheats.choice(),
+                cheat_changes: cheats.changes()?,
             };
             let plan = johjoh_core::build::plan(&req, &mut |e: Event| out.event(e), &cancel)?;
             print_plan(out, &plan, true);
@@ -295,6 +322,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
                 dry_run: common.dry_run,
                 field_scales: johjoh_core::FieldScales::default(),
                 cheats: cheats.choice(),
+                cheat_changes: cheats.changes()?,
             };
             let (plan, report) = johjoh_core::build::build(&req, &mut |e: Event| out.event(e), &cancel)?;
             match report {

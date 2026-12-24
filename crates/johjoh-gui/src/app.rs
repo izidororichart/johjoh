@@ -25,6 +25,7 @@ use johjoh_profiles::Port;
 
 use crate::artwork::composite::{self, CartridgeComposite};
 use crate::artwork::BrushedMetalSurface;
+use crate::cheat_setup::CheatSetup;
 use crate::{commands, worker, FocusNext, FocusPrevious};
 
 const MAX_LOG: usize = 500;
@@ -82,6 +83,8 @@ pub struct Johjoh {
     pub field_scales: FieldScales,
     /// Whether to add the cheat menu and scripts. Off unless the user asks.
     pub cheats: CheatsChoice,
+    /// What the user set up in the cheats window.
+    pub cheat_setup: CheatSetup,
 }
 
 /// One display-scale bar. HeartGold and SoulSilver read the same settings file,
@@ -115,6 +118,7 @@ impl Johjoh {
             )),
             field_scales: FieldScales::default(),
             cheats: CheatsChoice::default(),
+            cheat_setup: CheatSetup::default(),
         }
     }
 
@@ -243,7 +247,7 @@ impl Johjoh {
         None
     }
 
-    fn push_log(&mut self, line: impl Into<String>) {
+    pub fn push_log(&mut self, line: impl Into<String>) {
         self.log.push_back(line.into());
         while self.log.len() > MAX_LOG {
             self.log.pop_front();
@@ -374,6 +378,7 @@ impl Johjoh {
         // The full path stays available in Log; the appliance view only shows
         // the destination name composited on the SD card.
         self.push_log(format!("Destination: {}", path.display()));
+        self.reload_cheats();
         cx.notify();
     }
 
@@ -540,6 +545,7 @@ impl Johjoh {
             dry_run: false,
             field_scales: self.field_scales,
             cheats: self.cheats,
+            cheat_changes: self.cheat_setup.changes().clone(),
         };
         let cancel = worker::run(
             cx,
@@ -562,10 +568,22 @@ impl Johjoh {
     /// the core reports differing Johjoh-owned files. No persistent checkbox,
     /// no sheet on a normal install. `plan` repeats verification on retry,
     /// which is acceptable for this rare route.
-    fn conflict_alert(&mut self, owner: AnyWindowHandle, cx: &mut Context<Self>) {
+    pub fn conflict_alert(
+        &mut self,
+        owner: AnyWindowHandle,
+        edited_scripts: &[String],
+        cx: &mut Context<Self>,
+    ) {
         let root = cx.entity();
-        let alert = Alert::new("Johjoh is already installed here. Replace Johjoh’s existing files?")
-            .message("Only files created by Johjoh will be replaced. Save data and unrelated files are not changed.")
+        const KEPT: &str = "Only files created by Johjoh will be replaced. Save data and unrelated files are not changed.";
+        let alert =
+            Alert::new("Johjoh is already installed here. Replace Johjoh’s existing files?");
+        // Lost changes are what matters most, so they come first.
+        let alert = match edited_scripts_warning(edited_scripts) {
+            Some(warning) => alert.message(warning).informative(KEPT),
+            None => alert.message(KEPT),
+        };
+        alert
             .button(AlertButton::new("cancel", "Cancel").role(AlertRole::Cancel))
             .button(AlertButton::new("replace", "Replace").role(AlertRole::Default))
             .on_result(move |result, window, cx| {
@@ -573,8 +591,8 @@ impl Johjoh {
                     let owner = window.window_handle();
                     root.update(cx, |this, cx| this.start_install(owner, cx, true));
                 }
-            });
-        alert.begin_sheet(owner, cx);
+            })
+            .begin_sheet(owner, cx);
     }
 
     fn build_message(
@@ -621,6 +639,8 @@ impl Johjoh {
                         // checked state follows the visible page (e.g. when
                         // the user was watching Log during the install).
                         self.set_page(Page::Install, cx);
+                        // The card's cheats are what further choices start from.
+                        self.reload_cheats();
                         Outcome::Built(report)
                     }
                     Ok((_, None)) => Outcome::Failed {
@@ -632,7 +652,7 @@ impl Johjoh {
                         if e.kind == ErrorKind::DestinationConflict {
                             // Consent is requested in a sheet; nothing changed.
                             if let Some(owner) = owner {
-                                self.conflict_alert(owner, cx);
+                                self.conflict_alert(owner, &e.edited_scripts, cx);
                             }
                         }
                         Outcome::Failed {
@@ -793,6 +813,33 @@ pub fn order_rows(rows: &[RomRow]) -> Vec<&RomRow> {
     ordered
 }
 
+/// What the Replace sheet says about cheat scripts the user edited. The full
+/// paths are in the Log.
+fn edited_scripts_warning(paths: &[String]) -> Option<String> {
+    const MOST_NAMES: usize = 3;
+    let mut names: Vec<&str> = paths.iter().filter_map(|p| p.rsplit('/').next()).collect();
+    names.sort_unstable();
+    names.dedup(); // both ports may have the same one
+    let (one, last) = (names.len() == 1, names.last().copied()?);
+    let list = match names.len() {
+        1 => last.to_string(),
+        n if n <= MOST_NAMES => format!("{} and {last}", names[..n - 1].join(", ")),
+        n => format!(
+            "{} and {} more",
+            names[..MOST_NAMES].join(", "),
+            n - MOST_NAMES
+        ),
+    };
+    let (scripts, them) = if one {
+        ("cheat script", "it")
+    } else {
+        ("cheat scripts", "them")
+    };
+    Some(format!(
+        "You have edited the {scripts} {list}. Replacing {them} loses your changes to {them}. Your settings in cheats.txt are kept."
+    ))
+}
+
 /// Pure rule behind the display-scale bars: one for each port being installed.
 /// A lone bar needs no game name; two bars each say which games they are for.
 pub fn scale_bars_for(games: &[Game], busy: bool) -> Vec<ScaleBar> {
@@ -935,6 +982,26 @@ mod tests {
             })
             .collect();
         assert_eq!(order, [Game::HeartGold, Game::SoulSilver, Game::Platinum]);
+    }
+
+    #[test]
+    fn the_replace_sheet_names_edited_scripts_only_when_there_are_some() {
+        let warning = |names: &[&str]| {
+            let paths: Vec<String> = names
+                .iter()
+                .map(|name| format!("3ds/kohjoh/cheats/{name}.lua"))
+                .collect();
+            edited_scripts_warning(&paths)
+        };
+        assert_eq!(warning(&[]), None);
+        assert_eq!(
+            warning(&["exp_rate"]).as_deref(),
+            Some("You have edited the cheat script exp_rate.lua. Replacing it loses your changes to it. Your settings in cheats.txt are kept.")
+        );
+        let two = warning(&["exp_rate", "weather", "weather"]).expect("a warning");
+        assert!(two.contains("exp_rate.lua and weather.lua. Replacing them"));
+        let many = warning(&["a", "b", "c", "d", "e"]).expect("a warning");
+        assert!(many.contains("a.lua, b.lua, c.lua and 2 more"));
     }
 
     #[test]

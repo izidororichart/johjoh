@@ -6,6 +6,7 @@
 
 pub mod art;
 pub mod build;
+pub mod cheat_catalog;
 pub mod cheats;
 pub mod inspect;
 pub mod port_config;
@@ -16,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub use cheats::CheatsChoice;
+pub use cheats::{CheatChanges, CheatsChoice};
 pub use johjoh_profiles::{Game, GameProfile};
 pub use port_config::{FieldScaleChoice, FieldScales};
 pub use release::App;
@@ -39,6 +40,8 @@ pub struct BuildRequest {
     pub field_scales: FieldScales,
     /// Whether to add the cheat menu and scripts for the same ports.
     pub cheats: CheatsChoice,
+    /// What to change in each port's `cheats.txt`. Unused without `cheats`.
+    pub cheat_changes: CheatChanges,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -135,11 +138,14 @@ impl ErrorKind {
 pub struct Error {
     pub kind: ErrorKind,
     pub message: String,
+    /// For a refused overwrite: the bundled cheat scripts the user edited, whose
+    /// changes would be lost.
+    pub edited_scripts: Vec<String>,
 }
 
 impl Error {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Error { kind, message: message.into() }
+        Error { kind, message: message.into(), edited_scripts: Vec::new() }
     }
 }
 

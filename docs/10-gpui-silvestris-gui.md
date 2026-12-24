@@ -102,7 +102,8 @@ ROM, a chosen destination and no active job. It builds one fixed
 starting, a `plan` conflict shows one Silvestris alert sheet — *"Johjoh is
 already installed here. Replace Johjoh's existing files?"* — whose Replace
 answer sets `overwrite_generated` for that operation only. Cancel writes
-nothing.
+nothing. When it would replace cheat scripts the user edited, the sheet names
+them and says that the changes will be lost.
 
 During the job the deck stays recognizable but subdued; status and progress
 take over. Stage events map to concise text (`FetchRelease` →

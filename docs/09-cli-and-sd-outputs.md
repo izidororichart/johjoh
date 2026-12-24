@@ -19,6 +19,7 @@ johjoh build heartgold.nds --out ./sd
 johjoh build heartgold.nds soulsilver.nds platinum.nds --out ./sd
 johjoh build platinum.nds --sd-root E:\\    # mounted SD card root
 johjoh build platinum.nds --out ./sd --cheats   # add the cheat scripts and menu
+johjoh build platinum.nds --out ./sd --cheat fast_text=on --cheat exp_rate.percent=300
 
 # read-only re-check and diagnostics
 johjoh verify ./sd
@@ -30,8 +31,8 @@ johjoh release fetch --game platinum        # diagnostic/cache only
 ```
 
 `build` accepts `--out DIR` or `--sd-root DIR`, plus `--overwrite-generated`,
-`--dry-run`, `--cheats` and the developer-only `--title-image PNG`. `plan`
-takes `--cheats` too. `build` has **no** mode
+`--dry-run`, `--cheats`, `--cheat NAME[.SETTING]=VALUE` and the developer-only
+`--title-image PNG`. `plan` takes `--cheats` and `--cheat` too. `build` has **no** mode
 flags: no `--art`, `--kind`, `--port-release`, `--offline`,
 `--refresh-releases` or `--app-3dsx`, and no ROM-free `forwarder` command.
 `--json` gives machine-readable output; `--quiet` prints only warnings and
@@ -70,7 +71,7 @@ sd-root/
       platinum.pak   platinum.manifest.json
     sinjoh/config.txt         (merged, like Kohjoh's)
     kohjoh/cheats/  sinjoh/cheats/   (only with --cheats)
-      cheats.txt              (merged: only menu is Johjoh's)
+      cheats.txt              (merged: menu, and what you chose)
       *.lua                   (the bundled scripts)
   cias/
     kohjoh-gold.cia  kohjoh-silver.cia  sinjoh-platinum.cia
@@ -87,17 +88,33 @@ with earlier Johjoh records so other games already on the card survive.
 
 ## Cheats
 
-`--cheats`, or **Cheat menu** in the GUI, adds pndse's cheat scripts to each
+`--cheats`, or **Cheats** in the GUI, adds pndse's cheat scripts to each
 port being installed. It is off by default, and then Johjoh writes, changes and
 deletes nothing in any cheats folder.
 
 A new `cheats.txt` has `menu = on` and everything else off, so the player turns
-cheats on in the game. An existing one is the user's: only the value of `menu`
-changes, and a file over the game's 8192-byte limit is refused.
+cheats on in the game. They can also be set up before installing:
+
+- **Choose…** in the GUI opens a window with every cheat, by group. It starts
+  from the destination's `cheats.txt`, or the bundled one. With both ports
+  loaded, each has its own cheats. Nothing is written until Install.
+- `--cheat NAME=on` and `--cheat NAME.SETTING=VALUE` set one value and imply
+  `--cheats`. The option can be repeated, and applies to every port being
+  installed. An unknown name or a value out of range is refused.
+
+Names, descriptions and allowed values come from the bundled scripts' own
+comments and the bundled `cheats.txt`; Johjoh has no list of its own.
+
+An existing `cheats.txt` is the user's: only `menu` and the values the user
+changed are written, in place. Everything else stays, comments included, and a
+file over the game's 8192-byte limit is refused.
 
 The scripts are ordinary Johjoh files. An identical one is left alone. One that
 differs, because the user edited it or an older Johjoh wrote it, needs the
-usual consent: the refusal names it, and the result warns that it was replaced.
+usual consent. If the user edited it, the question says that their changes will
+be lost and names it, and so does the result. The hashes in an earlier build
+record tell an edited script from an older one; without a record, a script that
+differs counts as edited.
 Scripts Johjoh doesn't ship, and the `.dat` files cheats save, are never
 touched. The build record lists cheat files under `ports`; `verify` compares the
 scripts by hash but only checks that `cheats.txt` is there.

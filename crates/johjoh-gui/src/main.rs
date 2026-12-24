@@ -1,4 +1,5 @@
-//! Johjoh desktop app: one fixed Aqua-Light utility window.
+//! Johjoh desktop app: one fixed Aqua-Light utility window, and a small window
+//! for setting up cheats.
 //!
 //! Initialization and window creation live here. State and actions are in
 //! `app`, toolbar commands in `commands`, the two pages in `views`, app-owned
@@ -8,6 +9,7 @@
 
 mod app;
 mod artwork;
+mod cheat_setup;
 mod commands;
 mod image;
 mod views;
@@ -38,24 +40,28 @@ fn main() {
             gpui::KeyBinding::new("tab", FocusNext, Some(CONTEXT)),
             gpui::KeyBinding::new("shift-tab", FocusPrevious, Some(CONTEXT)),
         ]);
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
+        let bounds = Bounds::centered(None, size(px(WINDOW_W), px(WINDOW_H)), cx);
+        let options = silvestris::chrome::fixed_window_options("johjoh", bounds, cx);
+        let opened = silvestris::chrome::open_window(options, cx, |window, cx| {
+            let root = cx.new(|cx| Johjoh::new(window, cx));
+            root.update(cx, |this, cx| this.register_commands(cx));
+            root
+        });
+        let main_window = match opened {
+            Ok(handle) => handle.window_id(),
+            Err(error) => {
+                eprintln!("cannot open the window: {error:#}");
+                cx.quit();
+                return;
+            }
+        };
+        // The cheats window doesn't keep the app running.
+        cx.on_window_closed(move |cx, closed| {
+            if closed == main_window {
                 cx.quit();
             }
         })
         .detach();
-
-        let bounds = Bounds::centered(None, size(px(WINDOW_W), px(WINDOW_H)), cx);
-        let options = silvestris::chrome::fixed_window_options("johjoh", bounds, cx);
-        if let Err(error) = silvestris::chrome::open_window(options, cx, |window, cx| {
-            let root = cx.new(|cx| Johjoh::new(window, cx));
-            root.update(cx, |this, cx| this.register_commands(cx));
-            root
-        }) {
-            eprintln!("cannot open the window: {error:#}");
-            cx.quit();
-            return;
-        }
         cx.activate(true);
     });
 }
@@ -71,6 +77,8 @@ mod tests {
 
     use crate::app::{verified_row, Johjoh, Page};
     use crate::artwork::layout;
+    use crate::cheat_setup::CheatSetup;
+    use crate::views::cheats::CheatsWindow;
 
     fn open() -> Scenario {
         let mut scenario = Scenario::new();
@@ -459,9 +467,74 @@ mod tests {
             if games.len() == 1 {
                 assert!(cheats.0 > row.0 + row.2, "clear of the bar");
             }
-            assert!(near(cheats.0 + cheats.2, content.0 + content.2));
-            assert!(near(cheats.1 + cheats.3 / 2., row.1 + row.3 / 2.));
+            let button = box_of(&mut scenario, "choose-cheats");
+            let right = (cheats.0 + cheats.2).max(button.0 + button.2);
+            assert!(near(right, content.0 + content.2));
+            assert!(cheats.1 >= row.1 && button.1 + button.3 <= row.1 + row.3);
+            assert!(cheats.1 + cheats.3 <= button.1, "the button is below");
         }
+    }
+
+    #[test]
+    fn the_cheats_window_sets_up_each_port_and_goes_with_the_checkbox() {
+        let mut scenario = open();
+        load_games(&mut scenario, &Game::ALL);
+        let root = scenario.update(|window, _| {
+            let root = window.root::<Johjoh>().flatten();
+            root.expect("root view")
+        });
+        scenario.update(|_, cx| {
+            root.update(cx, |this, _| this.cheat_setup = CheatSetup::bundled());
+        });
+        scenario.click("choose-cheats");
+        assert_eq!(scenario.app().windows().len(), 1, "off without the box");
+        scenario.click("cheats");
+        for _ in 0..2 {
+            scenario.click("choose-cheats");
+            assert_eq!(scenario.app().windows().len(), 2, "one window only");
+        }
+
+        // The scenario only drives windows it opened itself.
+        let view = root.clone();
+        scenario.open(|window, cx| CheatsWindow::new(view, window, cx));
+        assert!(scenario.try_bounds("cheats-for").is_some());
+        assert!(scenario.try_bounds("exp_all").is_some());
+        assert!(scenario.try_bounds("exp_all.percent").is_none());
+        scenario.click("exp_all");
+        scenario.draw();
+        assert!(scenario.try_bounds("exp_all.percent").is_some());
+        let changes = scenario.update(|_, cx| root.read(cx).cheat_setup.changes().clone());
+        assert_eq!(changes.get(Port::Kohjoh)["exp_all"], "on");
+        assert!(changes.get(Port::Sinjoh).is_empty(), "Platinum has its own");
+
+        // Type over the 50 in the field beside the arrows. 0 to 100 is allowed.
+        let arrows = scenario.bounds("exp_all.percent");
+        let field = gpui::point(arrows.left() - gpui::px(20.), arrows.center().y);
+        gpui::VisualTestContext::from_window(scenario.active_window(), scenario.app())
+            .simulate_click(field, gpui::Modifiers::default());
+        scenario.press("ctrl-a");
+        let percent = |scenario: &Scenario| {
+            scenario.app().read(|cx| {
+                let changes = root.read(cx).cheat_setup.changes();
+                changes.get(Port::Kohjoh).get("exp_all.percent").cloned()
+            })
+        };
+        scenario.type_text("75");
+        assert_eq!(percent(&scenario).as_deref(), Some("75"));
+        scenario.type_text("0");
+        let kept = percent(&scenario);
+        assert_eq!(kept.as_deref(), Some("75"), "750 is not allowed");
+        let changes = scenario.update(|_, cx| root.read(cx).cheat_setup.changes().clone());
+
+        scenario.app().update(|cx| {
+            root.update(cx, |this, cx| this.set_cheats(CheatsChoice::LeaveAlone, cx));
+        });
+        scenario.app().run_until_parked();
+        assert_eq!(scenario.app().windows().len(), 1, "goes with the box");
+        let kept = scenario
+            .app()
+            .read(|cx| root.read(cx).cheat_setup.changes().clone());
+        assert_eq!(kept, changes, "closing keeps the choices");
     }
 
     #[test]
