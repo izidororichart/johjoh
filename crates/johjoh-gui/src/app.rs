@@ -12,7 +12,8 @@ use gpui::{
 use johjoh_core::build::BuildReport;
 use johjoh_core::inspect::Inspection;
 use johjoh_core::{
-    BuildRequest, Cancel, ErrorKind, Event, FieldScaleChoice, FieldScales, Game, Stage,
+    BuildRequest, Cancel, CheatsChoice, ErrorKind, Event, FieldScaleChoice, FieldScales, Game,
+    Stage,
 };
 use silvestris::command::CommandRegistry;
 use silvestris::controls::{Alert, AlertButton, AlertRole};
@@ -79,6 +80,8 @@ pub struct Johjoh {
     pub sd_image: Arc<Image>,
     /// One display scale for each port; captured when Install is pressed.
     pub field_scales: FieldScales,
+    /// Whether to add the cheat menu and scripts. Off unless the user asks.
+    pub cheats: CheatsChoice,
 }
 
 /// One display-scale bar. HeartGold and SoulSilver read the same settings file,
@@ -111,6 +114,7 @@ impl Johjoh {
                 composite::sd_card_svg("Choose SD Card…").expect("authored SD hook"),
             )),
             field_scales: FieldScales::default(),
+            cheats: CheatsChoice::default(),
         }
     }
 
@@ -191,6 +195,15 @@ impl Johjoh {
             return;
         }
         self.field_scales.set(port, choice);
+        self.outcome = None;
+        cx.notify();
+    }
+
+    pub fn set_cheats(&mut self, choice: CheatsChoice, cx: &mut Context<Self>) {
+        if self.busy() || self.cheats == choice {
+            return;
+        }
+        self.cheats = choice;
         self.outcome = None;
         cx.notify();
     }
@@ -526,6 +539,7 @@ impl Johjoh {
             title_image: None,
             dry_run: false,
             field_scales: self.field_scales,
+            cheats: self.cheats,
         };
         let cancel = worker::run(
             cx,

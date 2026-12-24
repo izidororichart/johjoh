@@ -6,6 +6,7 @@
 
 pub mod art;
 pub mod build;
+pub mod cheats;
 pub mod inspect;
 pub mod port_config;
 pub mod release;
@@ -15,6 +16,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+pub use cheats::CheatsChoice;
 pub use johjoh_profiles::{Game, GameProfile};
 pub use port_config::{FieldScaleChoice, FieldScales};
 pub use release::App;
@@ -35,6 +37,8 @@ pub struct BuildRequest {
     /// The display scale for each port, captured when Install is pressed.
     /// Written to `config.txt` only for the ports being installed.
     pub field_scales: FieldScales,
+    /// Whether to add the cheat menu and scripts for the same ports.
+    pub cheats: CheatsChoice,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]

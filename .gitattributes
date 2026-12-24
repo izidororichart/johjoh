@@ -1,0 +1,2 @@
+# Hash-verified, so never let git change their line endings.
+bundled/cheats/* -text

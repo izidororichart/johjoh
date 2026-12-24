@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use johjoh_core::build::{BuildReport, Plan};
-use johjoh_core::{BuildRequest, Cancel, Error, ErrorKind, Event, Game, Stage};
+use johjoh_core::{BuildRequest, Cancel, CheatsChoice, Error, ErrorKind, Event, Game, Stage};
 
 const SCHEMA: u32 = 1;
 
@@ -29,6 +29,24 @@ struct Cli {
     quiet: bool,
     #[command(subcommand)]
     cmd: Cmd,
+}
+
+#[derive(Args)]
+struct CheatsArg {
+    /// Add the cheat scripts, all off, and turn on the in-game cheat menu.
+    /// Without this, nothing in a cheats folder is touched.
+    #[arg(long)]
+    cheats: bool,
+}
+
+impl CheatsArg {
+    fn choice(&self) -> CheatsChoice {
+        if self.cheats {
+            CheatsChoice::Install
+        } else {
+            CheatsChoice::LeaveAlone
+        }
+    }
 }
 
 #[derive(Args)]
@@ -82,6 +100,8 @@ enum Cmd {
         roms: Vec<PathBuf>,
         #[arg(long, value_name = "DIR")]
         out: PathBuf,
+        #[command(flatten)]
+        cheats: CheatsArg,
     },
     /// Install the verified ROMs and the current stable runtime to an SD card.
     Build {
@@ -98,6 +118,8 @@ enum Cmd {
         /// A mounted SD card's root (e.g. E:\).
         #[arg(long, value_name = "DIR")]
         sd_root: Option<PathBuf>,
+        #[command(flatten)]
+        cheats: CheatsArg,
         #[command(flatten)]
         common: Common,
     },
@@ -180,7 +202,15 @@ fn print_plan(out: &Out, plan: &Plan, dry_run: bool) {
     }
     println!("Destination: {}", plan.destination.display());
     for o in &plan.outputs {
-        let flag = if o.exists { "  (exists; would be replaced)" } else { "" };
+        let flag = if !o.exists {
+            ""
+        } else if o.kind.is_managed() {
+            "  (exists; your other settings are kept)"
+        } else if o.unchanged {
+            "  (exists; unchanged)"
+        } else {
+            "  (exists; would be replaced)"
+        };
         println!("  {}{flag}", o.path);
     }
     println!("About {} MiB.", plan.estimated_bytes() >> 20);
@@ -236,7 +266,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
             }
             Ok(())
         }
-        Cmd::Plan { roms, out: dest } => {
+        Cmd::Plan { roms, out: dest, cheats } => {
             let req = BuildRequest {
                 roms,
                 destination: dest,
@@ -244,6 +274,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
                 title_image: None,
                 dry_run: true,
                 field_scales: johjoh_core::FieldScales::default(),
+                cheats: cheats.choice(),
             };
             let plan = johjoh_core::build::plan(&req, &mut |e: Event| out.event(e), &cancel)?;
             print_plan(out, &plan, true);
@@ -253,6 +284,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
             roms,
             out: dest,
             sd_root,
+            cheats,
             common,
         } => {
             let req = BuildRequest {
@@ -262,6 +294,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
                 title_image: common.title_image,
                 dry_run: common.dry_run,
                 field_scales: johjoh_core::FieldScales::default(),
+                cheats: cheats.choice(),
             };
             let (plan, report) = johjoh_core::build::build(&req, &mut |e: Event| out.event(e), &cancel)?;
             match report {
@@ -369,6 +402,7 @@ fn run(cli: Cli, out: &mut Out) -> Result<(), Error> {
                 for (k, g) in &b.manifest.games {
                     println!("  {k}: forwarder {} @ {}  CIA {:?}", g.forwarder_version, &g.forwarder_source_commit[..g.forwarder_source_commit.len().min(12)], g.cia_version);
                 }
+                println!("  cheats: {} scripts @ {}", b.cheats.scripts.len(), &b.cheats.commit[..b.cheats.commit.len().min(12)]);
             }
             tools?;
             if !out.json {

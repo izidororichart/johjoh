@@ -15,9 +15,13 @@ and the AppImage carry the components below. Their licence texts are in the
 | bannertool ([diasurgical/bannertool](https://github.com/diasurgical/bannertool)) | 1.2.0, `16d8c5a0ce02a5e06e64ab42275132fca57c04a2` | MIT | all |
 | kohjoh forwarder templates | kohjoh v0.0.6 | GPL-3.0 | all |
 | sinjoh forwarder template | sinjoh v0.0.2 | GPL-3.0 | all |
+| cheat scripts and `cheats.txt` ([estyseesghosts/pndse](https://github.com/estyseesghosts/pndse) `cheats/`) | `d3c01facb6bf79fd32d68c722b6ed65800ecda50` | GPL-3.0 | all |
 
 The runtime `kohjoh-gold.3dsx` / `kohjoh-silver.3dsx` / `sinjoh-platinum.3dsx`
 is downloaded from the current stable release on every install, not bundled.
+
+The cheat scripts are unmodified copies; `tools/stage-cheats.ps1` refreshes them
+and records their hashes in `bundled/manifests/cheats.toml`.
 
 The Windows makerom and bannertool are the upstream release binaries, which
 import only system DLLs (Kernel32, the UCRT and msvcrt).

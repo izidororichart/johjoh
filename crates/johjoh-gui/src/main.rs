@@ -65,7 +65,7 @@ mod tests {
     use std::path::PathBuf;
 
     use gpui::Bounds;
-    use johjoh_core::{FieldScaleChoice, FieldScales, Game};
+    use johjoh_core::{CheatsChoice, FieldScaleChoice, FieldScales, Game};
     use johjoh_profiles::Port;
     use silvestris::test_support::scenario::Scenario;
 
@@ -437,6 +437,31 @@ mod tests {
         let scales = read(&mut scenario, |s| s.field_scales);
         assert_eq!(scales.kohjoh, FieldScaleChoice::Original125);
         assert_eq!(scales.sinjoh, FieldScaleChoice::SharpLarge);
+    }
+
+    #[test]
+    fn the_cheats_checkbox_is_off_by_default_and_moves_nothing() {
+        let mut scenario = open();
+        assert!(
+            scenario.try_bounds("cheats").is_none(),
+            "nothing to offer without a game"
+        );
+        let empty_row = box_of(&mut scenario, "device-row");
+        for games in [&[Game::SoulSilver][..], &[Game::Platinum], &Game::ALL] {
+            load_games(&mut scenario, games);
+            assert_eq!(read(&mut scenario, |s| s.cheats), CheatsChoice::LeaveAlone);
+            assert!(near(box_of(&mut scenario, "device-row").1, empty_row.1));
+            let row = box_of(&mut scenario, "scale-row");
+            let cheats = box_of(&mut scenario, "cheats");
+            let content = box_of(&mut scenario, "device-row");
+            // The test text system is wider than Inter, so all three games
+            // can only be judged from a render.
+            if games.len() == 1 {
+                assert!(cheats.0 > row.0 + row.2, "clear of the bar");
+            }
+            assert!(near(cheats.0 + cheats.2, content.0 + content.2));
+            assert!(near(cheats.1 + cheats.3 / 2., row.1 + row.3 / 2.));
+        }
     }
 
     #[test]

@@ -61,6 +61,14 @@ pub enum Port {
 impl Port {
     pub const ALL: [Port; 2] = [Port::Kohjoh, Port::Sinjoh];
 
+    /// Stable lowercase key used in the build record.
+    pub fn key(self) -> &'static str {
+        match self {
+            Port::Kohjoh => "kohjoh",
+            Port::Sinjoh => "sinjoh",
+        }
+    }
+
     /// The port's own folder on the SD card, relative to the SD root.
     pub fn sd_dir(self) -> &'static str {
         match self {

@@ -11,10 +11,11 @@ use std::rc::Rc;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, ExternalPaths, MouseButton, SharedString, Window,
 };
-use johjoh_core::FieldScaleChoice;
+use johjoh_core::{CheatsChoice, FieldScaleChoice};
 use johjoh_profiles::Port;
 use silvestris::controls::{
-    tooltip, Button, ButtonStyle, ControlSize, Segment, SegmentMode, SegmentedControl,
+    tooltip, Button, ButtonStyle, CheckState, Checkbox, ControlSize, Segment, SegmentMode,
+    SegmentedControl,
 };
 use silvestris::convert::hsla;
 use silvestris::ActiveTheme;
@@ -149,6 +150,26 @@ fn scale_control(
             view.set_field_scale(port, choice, cx);
         }),
     )
+}
+
+/// Adds the cheat scripts and the in-game cheat menu to the install.
+fn cheats_checkbox(
+    choice: CheatsChoice,
+    disabled: bool,
+    cx: &mut Context<Johjoh>,
+) -> impl IntoElement {
+    Checkbox::new("cheats", "Cheat menu")
+        .size(ControlSize::Small)
+        .checked(choice == CheatsChoice::Install)
+        .disabled(disabled)
+        .on_change(cx.listener(|view: &mut Johjoh, state: &CheckState, _, cx| {
+            let choice = if *state == CheckState::On {
+                CheatsChoice::Install
+            } else {
+                CheatsChoice::LeaveAlone
+            };
+            view.set_cheats(choice, cx);
+        }))
 }
 
 pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -> impl IntoElement {
@@ -313,7 +334,18 @@ pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -
     let mut captions = column().items_end();
     let mut controls = column();
     let mut descriptions = column();
-    for bar in app.scale_bars() {
+    let bars = app.scale_bars();
+    // Only offered once there is a game to install it for.
+    let cheats = (!bars.is_empty()).then(|| {
+        div()
+            .absolute()
+            .right_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .child(cheats_checkbox(app.cheats, working, cx))
+    });
+    for bar in bars {
         let choice = app.field_scales.get(bar.port);
         captions = captions.child(cell().child(bar.caption));
         controls = controls.child(cell().child(scale_control(&bar, choice, cx)));
@@ -335,6 +367,16 @@ pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -
         .child(captions)
         .child(controls)
         .child(descriptions);
+    // The checkbox sits under the SD card, outside the row's own layout, so
+    // the bars stay exactly where they are without it.
+    let options_row = div()
+        .relative()
+        .w(px(layout::CONTENT_W))
+        .flex_none()
+        .flex()
+        .justify_center()
+        .child(scale_row)
+        .children(cheats);
 
     // ---- Compact status/action strip: one surface, one action group -------
     let (primary, secondary) = app.status();
@@ -427,7 +469,7 @@ pub fn render(app: &mut Johjoh, window: &mut Window, cx: &mut Context<Johjoh>) -
                         .justify_center()
                         .gap(px(10.))
                         .child(device_row)
-                        .child(scale_row),
+                        .child(options_row),
                 )
                 .child(status),
         )

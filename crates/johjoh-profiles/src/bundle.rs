@@ -15,6 +15,9 @@ use sha2::{Digest, Sha256};
 use crate::Game;
 
 pub const MANIFEST_RELATIVE: &str = "manifests/bundle.toml";
+/// The cheat scripts' own manifest: `tools/stage-cheats.ps1` writes it, so
+/// restaging the forwarders never touches it.
+pub const CHEATS_RELATIVE: &str = "manifests/cheats.toml";
 
 #[derive(Debug, thiserror::Error)]
 pub enum BundleError {
@@ -91,11 +94,23 @@ pub struct BundleManifest {
     pub banner: BannerAudio,
 }
 
+/// The cheat scripts Johjoh can install, from one pndse commit.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CheatBundle {
+    pub source: String,
+    pub commit: String,
+    pub license: String,
+    /// The sample `cheats.txt`, with everything off.
+    pub list: FileRef,
+    pub scripts: Vec<FileRef>,
+}
+
 /// A loaded manifest anchored at the bundle root directory.
 #[derive(Clone, Debug)]
 pub struct Bundle {
     pub root: PathBuf,
     pub manifest: BundleManifest,
+    pub cheats: CheatBundle,
 }
 
 /// Where a platform's tool fragment lives inside the bundle.
@@ -119,11 +134,13 @@ pub fn host_platform() -> String {
 }
 
 impl Bundle {
-    /// Load `manifests/bundle.toml` and the host platform's tool fragment
+    /// Load `manifests/bundle.toml`, the cheats manifest and the host platform's tool fragment
     /// from a bundle directory.
     pub fn load(root: &Path) -> Result<Bundle, BundleError> {
         let path = root.join(MANIFEST_RELATIVE);
         let text = std::fs::read_to_string(&path).map_err(|source| BundleError::Read { path, source })?;
+        let cheats_path = root.join(CHEATS_RELATIVE);
+        let cheats = std::fs::read_to_string(&cheats_path).map_err(|source| BundleError::Read { path: cheats_path, source })?;
         let platform = host_platform();
         let fragment_path = root.join(tools_fragment_relative(&platform));
         let fragment = match std::fs::read_to_string(&fragment_path) {
@@ -131,13 +148,13 @@ impl Bundle {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(source) => return Err(BundleError::Read { path: fragment_path, source }),
         };
-        Self::from_texts(root, &text, fragment.as_deref().map(|f| (platform.as_str(), f)))
+        Self::from_texts(root, &text, &cheats, fragment.as_deref().map(|f| (platform.as_str(), f)))
     }
 
     /// Build a bundle from manifest text held elsewhere (for example compiled
     /// into the binary), anchored at `root` where the files live. Hashes are
     /// then checked against this text, not against anything on disk.
-    pub fn from_texts(root: &Path, manifest: &str, tools: Option<(&str, &str)>) -> Result<Bundle, BundleError> {
+    pub fn from_texts(root: &Path, manifest: &str, cheats: &str, tools: Option<(&str, &str)>) -> Result<Bundle, BundleError> {
         let mut manifest: BundleManifest = toml::from_str(manifest).map_err(|e| BundleError::Parse(e.to_string()))?;
         if manifest.manifest_version != 1 {
             return Err(BundleError::Version(manifest.manifest_version));
@@ -147,7 +164,8 @@ impl Bundle {
                 toml::from_str(text).map_err(|e| BundleError::Parse(format!("{}: {e}", tools_fragment_relative(platform))))?;
             manifest.tools.insert(platform.to_string(), t);
         }
-        Ok(Bundle { root: root.to_path_buf(), manifest })
+        let cheats = toml::from_str(cheats).map_err(|e| BundleError::Parse(format!("{CHEATS_RELATIVE}: {e}")))?;
+        Ok(Bundle { root: root.to_path_buf(), manifest, cheats })
     }
 
     pub fn tools(&self) -> Result<&PlatformTools, BundleError> {

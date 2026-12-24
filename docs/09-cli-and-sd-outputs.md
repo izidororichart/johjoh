@@ -18,6 +18,7 @@ johjoh plan heartgold.nds --out ./sd
 johjoh build heartgold.nds --out ./sd
 johjoh build heartgold.nds soulsilver.nds platinum.nds --out ./sd
 johjoh build platinum.nds --sd-root E:\\    # mounted SD card root
+johjoh build platinum.nds --out ./sd --cheats   # add the cheat scripts and menu
 
 # read-only re-check and diagnostics
 johjoh verify ./sd
@@ -29,7 +30,8 @@ johjoh release fetch --game platinum        # diagnostic/cache only
 ```
 
 `build` accepts `--out DIR` or `--sd-root DIR`, plus `--overwrite-generated`,
-`--dry-run` and the developer-only `--title-image PNG`. It has **no** mode
+`--dry-run`, `--cheats` and the developer-only `--title-image PNG`. `plan`
+takes `--cheats` too. `build` has **no** mode
 flags: no `--art`, `--kind`, `--port-release`, `--offline`,
 `--refresh-releases` or `--app-3dsx`, and no ROM-free `forwarder` command.
 `--json` gives machine-readable output; `--quiet` prints only warnings and
@@ -67,6 +69,9 @@ sd-root/
     sinjoh/data/
       platinum.pak   platinum.manifest.json
     sinjoh/config.txt         (merged, like Kohjoh's)
+    kohjoh/cheats/  sinjoh/cheats/   (only with --cheats)
+      cheats.txt              (merged: only menu is Johjoh's)
+      *.lua                   (the bundled scripts)
   cias/
     kohjoh-gold.cia  kohjoh-silver.cia  sinjoh-platinum.cia
   johjoh-build.json
@@ -79,6 +84,23 @@ CIA-only builds. Each port being installed also gets its display scale set in
 the game's 4096-byte limit is refused, and an edit made during the install
 stops it. The CLI always writes the default, 1.25×. The build record merges
 with earlier Johjoh records so other games already on the card survive.
+
+## Cheats
+
+`--cheats`, or **Cheat menu** in the GUI, adds pndse's cheat scripts to each
+port being installed. It is off by default, and then Johjoh writes, changes and
+deletes nothing in any cheats folder.
+
+A new `cheats.txt` has `menu = on` and everything else off, so the player turns
+cheats on in the game. An existing one is the user's: only the value of `menu`
+changes, and a file over the game's 8192-byte limit is refused.
+
+The scripts are ordinary Johjoh files. An identical one is left alone. One that
+differs, because the user edited it or an older Johjoh wrote it, needs the
+usual consent: the refusal names it, and the result warns that it was replaced.
+Scripts Johjoh doesn't ship, and the `.dat` files cheats save, are never
+touched. The build record lists cheat files under `ports`; `verify` compares the
+scripts by hash but only checks that `cheats.txt` is there.
 
 ## Mounted SD workflow
 

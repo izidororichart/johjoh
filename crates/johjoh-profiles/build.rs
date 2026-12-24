@@ -31,13 +31,15 @@ fn main() {
     let platform = format!("{os}-{}", std::env::var("CARGO_CFG_TARGET_ARCH").unwrap());
 
     let manifest_rel = "manifests/bundle.toml".to_string();
+    let cheats_rel = "manifests/cheats.toml".to_string();
     let fragment_rel = format!("native/{platform}/tools.toml");
     let manifest_text = read_text(&root, &manifest_rel);
+    let cheats_text = read_text(&root, &cheats_rel);
     let fragment_text = read_text(&root, &fragment_rel);
 
-    // Every { file, sha256 } pair in the manifest and the platform fragment.
+    // Every { file, sha256 } pair in the manifests and the platform fragment.
     let mut refs: Vec<(String, String)> = Vec::new();
-    for text in [&manifest_text, &fragment_text] {
+    for text in [&manifest_text, &cheats_text, &fragment_text] {
         let v: toml::Value = toml::from_str(text).unwrap_or_else(|e| fail(&format!("invalid bundle TOML: {e}")));
         collect(&v, &mut refs);
     }
@@ -65,7 +67,7 @@ fn main() {
             entries.push((rel, hex::encode(Sha256::digest(&bytes)), path));
         }
     }
-    for (rel, text) in [(&manifest_rel, &manifest_text), (&fragment_rel, &fragment_text)] {
+    for (rel, text) in [(&manifest_rel, &manifest_text), (&cheats_rel, &cheats_text), (&fragment_rel, &fragment_text)] {
         entries.push((rel.clone(), hex::encode(Sha256::digest(text.as_bytes())), safe_join(&root, rel)));
     }
 
@@ -84,6 +86,7 @@ fn main() {
     writeln!(src, "pub const PLATFORM: &str = {platform:?};").unwrap();
     writeln!(src, "pub const BUNDLE_ID: &str = {:?};", &id[..16]).unwrap();
     writeln!(src, "pub const MANIFEST: &str = include_str!({:?});", path_str(&safe_join(&root, &manifest_rel))).unwrap();
+    writeln!(src, "pub const CHEATS: &str = include_str!({:?});", path_str(&safe_join(&root, &cheats_rel))).unwrap();
     writeln!(src, "pub const TOOLS: &str = include_str!({:?});", path_str(&safe_join(&root, &fragment_rel))).unwrap();
     writeln!(src, "pub static FILES: &[EmbeddedFile] = &[").unwrap();
     for (rel, sha, path) in &entries {

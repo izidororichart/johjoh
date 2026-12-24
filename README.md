@@ -22,6 +22,7 @@ For every loaded, verified game, Johjoh writes a **complete** SD-root tree:
   kohjoh/data/heartgold.pak   soulsilver.pak   (+ manifests)
   sinjoh/data/platinum.pak                     (+ manifest)
   kohjoh/config.txt   sinjoh/config.txt        (display scale)
+  kohjoh/cheats/   sinjoh/cheats/              (only if you ask for cheats)
 cias/
   kohjoh-gold.cia   kohjoh-silver.cia   sinjoh-platinum.cia
 johjoh-build.json
@@ -34,6 +35,9 @@ johjoh-build.json
 - **Display scale:** 1×, 1.25× or 2×, chosen for each port and written to its
   `config.txt`. HeartGold and SoulSilver share one. Your other settings in
   that file are kept.
+- **Cheats, if you tick Cheat menu:** the ports' cheat scripts, all off, with
+  the in-game cheat menu turned on. An existing `cheats.txt` keeps everything
+  else you set in it. Unticked, no cheats folder is touched.
 - **Forwarder CIA:** a HOME Menu shortcut with authentic ROM-derived art: the
   icon and localized titles from the ROM banner, and an animated 3D scene
   composed from the title screen (Ho-Oh, Lugia or Giratina, `docs/19`).
@@ -72,6 +76,7 @@ johjoh plan platinum.nds --out sd            # show the complete install plan
 johjoh build heartgold.nds --out sd          # data + fresh .3dsx + forwarder CIA
 johjoh build heartgold.nds soulsilver.nds platinum.nds --out sd
 johjoh build platinum.nds --sd-root E:\      # straight onto a mounted SD card
+johjoh build platinum.nds --out sd --cheats  # with the cheat scripts and menu
 johjoh verify sd                             # re-check a package (read-only)
 johjoh bundle                                # list and verify bundled tools
 johjoh render-title heartgold.nds --out art  # developer diagnostics (private!)
@@ -100,7 +105,7 @@ release and downloads the asset every time. See
 
 Windows x86_64 is the validated platform; Linux packages with `tools/package-appimage.sh`.
 Johjoh needs no devkitPro, Python or separately installed makerom/bannertool:
-the tools and forwarder templates are bundled and hash-verified. An internet
+the tools, forwarder templates and cheat scripts are bundled and hash-verified. An internet
 connection is required for installs (fresh runtime download).
 
 Needs Rust 1.98 (`rust-toolchain.toml`). On Windows the GUI needs MinGW-w64
@@ -113,6 +118,7 @@ cargo test                          # headless crates only
 cargo build --release -p johjoh-cli
 cargo build --release -p johjoh-gui # GUI is opt-in
 pwsh tools/stage-bundle.ps1         # stage tools + forwarder templates only
+pwsh tools/stage-cheats.ps1         # refresh the cheat scripts from pndse
 pwsh tools/package-windows.ps1      # self-contained exes + zip in dist/
 ```
 

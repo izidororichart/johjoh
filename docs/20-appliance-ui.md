@@ -108,6 +108,10 @@ local to `crates/johjoh-gui`.
   `SoulSilver:` or `HeartGold & SoulSilver:`) above `Platinum:`. The two are
   chosen separately. An empty selection reserves the same height without a
   dead selector.
+- One small `Cheat menu` checkbox sits at the right end of the display row,
+  under the SD card, and moves nothing else. It is off by default, disabled
+  during an install and absent while no game is loaded. See
+  `docs/09-cli-and-sd-outputs.md` for what it installs.
 - Beneath that, an **unboxed 56 px** action region sits directly on the metal:
   status text left, secondary text beneath it in smaller theme text, the single
   ~110 px progress indicator and the one action group right. Install is a

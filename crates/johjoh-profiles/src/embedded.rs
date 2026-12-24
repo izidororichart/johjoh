@@ -33,7 +33,7 @@ pub fn bundle() -> Result<Bundle, BundleError> {
         source: io::Error::new(io::ErrorKind::NotFound, "no LOCALAPPDATA / HOME to unpack bundled tools into"),
     })?;
     materialize(&dir).map_err(|source| BundleError::Read { path: dir.clone(), source })?;
-    Bundle::from_texts(&dir, MANIFEST, Some((PLATFORM, TOOLS)))
+    Bundle::from_texts(&dir, MANIFEST, CHEATS, Some((PLATFORM, TOOLS)))
 }
 
 fn materialize(dir: &Path) -> io::Result<()> {

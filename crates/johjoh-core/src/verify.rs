@@ -30,23 +30,36 @@ pub fn verify_package(root: &Path) -> Result<Vec<Check>, Error> {
     let games = v.get("games").and_then(|g| g.as_object()).cloned().unwrap_or_default();
     for (key, g) in games {
         let game = Game::from_key(&key);
-        let outs = g.get("outputs").and_then(|o| o.as_object()).cloned().unwrap_or_default();
-        for (rel, info) in outs {
-            if rel.split('/').any(|c| c.is_empty() || c == "." || c == "..") || rel.contains('\\') || rel.contains(':') {
-                checks.push(Check { path: rel, ok: false, detail: "unsafe path in the record".into() });
-                continue;
-            }
-            let path = rel.split('/').fold(root.to_path_buf(), |p, c| p.join(c));
-            let expected = info.get("sha256").and_then(|s| s.as_str()).unwrap_or("");
-            let check = match sha256_file(&path) {
-                Err(e) => Check { path: rel.clone(), ok: false, detail: format!("missing: {e}") },
-                Ok(h) if !h.eq_ignore_ascii_case(expected) => Check { path: rel.clone(), ok: false, detail: "changed since it was built".into() },
-                Ok(_) => deep_check(&rel, &path, game),
-            };
-            checks.push(check);
-        }
+        checks.extend(check_outputs(root, g.get("outputs"), game));
+    }
+    let ports = v.get("ports").and_then(|p| p.as_object()).cloned().unwrap_or_default();
+    for port in ports.values() {
+        checks.extend(check_outputs(root, port.pointer("/cheats/outputs"), None));
     }
     Ok(checks)
+}
+
+fn check_outputs(root: &Path, outputs: Option<&serde_json::Value>, game: Option<Game>) -> Vec<Check> {
+    let mut checks = Vec::new();
+    let outs = outputs.and_then(|o| o.as_object()).cloned().unwrap_or_default();
+    for (rel, info) in outs {
+        if rel.split('/').any(|c| c.is_empty() || c == "." || c == "..") || rel.contains('\\') || rel.contains(':') {
+            checks.push(Check { path: rel, ok: false, detail: "unsafe path in the record".into() });
+            continue;
+        }
+        let path = rel.split('/').fold(root.to_path_buf(), |p, c| p.join(c));
+        let expected = info.get("sha256").and_then(|s| s.as_str()).unwrap_or("");
+        // The user and the game's own menu edit a managed file.
+        let managed = info.get("managed").and_then(|m| m.as_bool()).unwrap_or(false);
+        let check = match sha256_file(&path) {
+            Err(e) => Check { path: rel.clone(), ok: false, detail: format!("missing: {e}") },
+            Ok(_) if managed => Check { path: rel.clone(), ok: true, detail: "present; yours to edit, so not compared".into() },
+            Ok(h) if !h.eq_ignore_ascii_case(expected) => Check { path: rel.clone(), ok: false, detail: "changed since it was built".into() },
+            Ok(_) => deep_check(&rel, &path, game),
+        };
+        checks.push(check);
+    }
+    checks
 }
 
 fn deep_check(rel: &str, path: &Path, game: Option<Game>) -> Check {
