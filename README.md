@@ -4,7 +4,7 @@
 
 Johjoh is a small Aqua-Light appliance that installs your own verified
 Pokémon HeartGold, SoulSilver or Platinum ROM for
-[Kohjoh and Sinjoh](https://github.com/estyseesghosts). It is deliberately
+[Kohjoh](https://github.com/izidororichart/kohjoh) and [Sinjoh](https://github.com/estyseesghosts/sinjoh). It is deliberately
 one workflow: add one to three verified ROMs, choose an SD destination, press
 **Install**. There are no packaging modes, no appearance choices, no
 preferences window and no bundled runtime.
