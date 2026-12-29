@@ -11,8 +11,8 @@ error with an unchanged destination.
 
 | Game | Repository | Asset |
 | --- | --- | --- |
-| HeartGold | `estyseesghosts/kohjoh` | `kohjoh-gold.3dsx` |
-| SoulSilver | `estyseesghosts/kohjoh` | `kohjoh-silver.3dsx` |
+| HeartGold | `izidororichart/kohjoh` | `kohjoh-gold.3dsx` |
+| SoulSilver | `izidororichart/kohjoh` | `kohjoh-silver.3dsx` |
 | Platinum | `estyseesghosts/sinjoh` | `sinjoh-platinum.3dsx` |
 
 Selection is by exact name. `-dbg.3dsx` builds and upstream `.cia` assets are
