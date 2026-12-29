@@ -87,7 +87,7 @@ impl Port {
     /// GitHub repository that publishes this port's stable releases.
     pub fn repo(self) -> &'static str {
         match self {
-            Port::Kohjoh => "estyseesghosts/kohjoh",
+            Port::Kohjoh => "izidororichart/kohjoh",
             Port::Sinjoh => "estyseesghosts/sinjoh",
         }
     }
